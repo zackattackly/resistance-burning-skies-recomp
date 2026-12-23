@@ -6,6 +6,7 @@
    - Answers and events are kept in a queue and given to the game in sceNpCheckCallback, on its own thread.
    Structures of the game's calls: see the put_* functions; offsets were read from the game's code (81206xxx, 81207xxx). Log lines: [online]. */
 #include "rt.h"
+void fmtname(char *b, const char *f, ...);      /* render.c */
 char on_tag[17], on_id[33]; volatile int on_tag_ask;
 static SRW nl; static u32 on_n;
 #define L() AcquireSRWLockExclusive(&nl)
@@ -67,7 +68,7 @@ static void put_frame(u32 slot, u32 kind, u32 port, const void *d, u32 n) {     
 static void mem_reset(MEM *m) { u8 *r = m->r; memset(m, 0, sizeof *m); m->r = r; }
 static const u8 *rmem(const u8 *p, MEM *m) { memset(m, 0, sizeof *m); m->id = (u32)p[0] | p[1] << 8; m->team = p[2]; memcpy(m->tag, p + 3, 16); memcpy(&m->join, p + 19, 4); return p + 23; }
 static void set_mem(const MEM *n) { int s = slot_of(n->id); if (s < 0) return; MEM *m = mb + s; mem_reset(m); u8 *r = m->r; *m = *n; m->r = r ? r : VirtualAlloc(0, RBUF, 0x3000, 4); }
-static void rb_put(MEM *m, const u8 *d, u32 n) { if (!m->r || m->wr - m->rd + n > RBUF) { drop_n++; return; } for (u32 i = 0; i < n; i++) m->r[(m->wr + i) & (RBUF - 1)] = d[i]; m->wr += n; }
+static void rb_put(MEM *m, const u8 *d, u32 n) { if (!m->r || !n || n > 0xFFFF || m->wr - m->rd + n + 2 > RBUF) { drop_n++; return; } m->r[m->wr & (RBUF - 1)] = (u8)n; m->r[(m->wr + 1) & (RBUF - 1)] = (u8)(n >> 8); for (u32 i = 0; i < n; i++) m->r[(m->wr + 2 + i) & (RBUF - 1)] = d[i]; m->wr += n + 2; }      /* each message keeps its length: the game handles one message per read (glued together, all but the first were lost) */
 #include "direct.h"
 static void dead_all(void) {      /* the room is gone (connection lost, or thrown out): the game hears it as "room destroyed" */
     if (room.in) { ev((EV){ .kind = E_ROOMEV, .a = 0x1103, .serial = room.serial }); room.in = 0; } for (int s = 0; s < M8; s++) mem_reset(mb + s), d_reset(s); }
@@ -151,8 +152,10 @@ static void deliver(CPU *c, EV *e) {
     CALL(e->cb, CTX, e->req, 0, e->err, d, e->arg);
 }
 I(sceNpCheckCallback) {
+    { u32 q = 0x81F66EB0 + 0x98 + 0xC0; static u32 n; if (*(u8 *)G(q) != 2 || *(u8 *)G(q + 1) != 2) { if (n++ < 5) NLOG("players a match needs: %u small, %u large", ld_u8(q), ld_u8(q + 1)); if (ld_u8(q) - 2u < 7 && ld_u8(q + 1) - 2u < 7) { st_u8(q, 2); st_u8(q + 1, 2); } } }      /* two are enough (RoomQuorumSmall / Large, 81209B56) */
     static int first; if (!first && cb_net && on_tag[0]) { first = 1; CALL(cb_net, 3, cb_neta); }
     static u64 st; u64 n = now_us(); if (room.in && n - st > 10000000) { st = n; NLOG("sent %u packets (%u KB), received %u (%u KB), lost here %u, server answer %d ms", sent_n, sent_b >> 10, got_n, got_b >> 10, drop_n, ping_ms); for (int s = 0; s < M8; s++) if (dp[s].st == 2) NLOG("direct to place %d: sent %u, received %u, saved by spare copies %u, round trip %d ms", s, dp[s].tx, dp[s].nrx, dp[s].spare, dp[s].rtt); }
+    { static u32 was[6]; u32 o = ld_u32(0x81865C28); if (o) { u32 v[6] = { ld_u32(o + 8), ld_u32(o + 12), ld_u32(o + 16), ld_u32(o + 20), ld_u32(o + 24), ld_u8(0x81865C2C) }; if (memcmp(v, was, 24)) { memcpy(was, v, 24); NLOG("match: %x %x %x %x %x, game type %x", v[0], v[1], v[2], v[3], v[4], v[5]); } } }      /* NetMatch: byte +9 = the map */
     { static u32 was[10]; u32 m = ld_u32(0x818657F0), o = m ? ld_u32(m + 8) : 0; if (o) { u32 v[10] = { o, ld_u32(o + 8), ld_u32(o + 12), ld_u32(o + 0x3C), ld_u32(o + 0x140), ld_u32(o + 0x144), ld_u32(m + 0x98), ld_u32(m + 0x24), ld_u32(m + 0x64), ld_u32(0x81F67558) }; if (memcmp(v, was, 40)) { memcpy(was, v, 40); NLOG("state: object %x: %x %x step %u goal %u end %u; waiting %u, %x %u, context %x, object of type %x; subsystem %x %x %x", v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7], v[8], v[9], ld_u32(o), ld_u32(0x81F66EB0 + 0x3C), ld_u32(0x81F66EB0 + 0x70), ld_u32(0x81F66EB0 + 0x74)); } } }      /* the game's matchmaking (8120521C): step 1 = start ... */
     for (u32 i = 0; i < 64; i++) { L(); if (ev_rd == ev_wr) { U(); break; } EV e = evq[ev_rd++ & 255]; int old = e.serial && e.serial != ws_serial && !(e.kind == E_ROOMEV && e.a == 0x1103); U(); if (!old) deliver(c, &e); }      /* answers about a room that was left meanwhile are dropped */
     RET(0);
@@ -217,8 +220,10 @@ I(sceNetSocketClose) { u32 i = A(0) - SK0; if (i < 32) sk[i].used = 0; RET(0); }
 I(sceNetSetsockopt) { RET(0); }
 I(sceNetBind) { u32 i = A(0) - SK0; if (i >= 32) RET(fail(9)); sk[i].port = ld_u16(A(1) + 8); RET(0); }
 I(sceNetAccept) { RET(fail(35)); }
-I(sceNetSendto) { u32 to = A(4), n = A(2); int s = to ? slot_at(ld_u32(to + 4)) : -1; if (s >= 0 && n <= 1500) { L(); if (mb[s].id && !d_send((u32)s, ld_u16(to + 8), G(A(1)), n)) put_frame((u32)s, 0, ld_u16(to + 8), G(A(1)), n); U(); } RET(n); }
-I(sceNetRecvfrom) { u32 i = A(0) - SK0, max = A(2), fr = A(4); if (i >= 32) RET(fail(9)); L(); while (dg_rd != dg_wr) { DG *g = dg + (dg_rd++ & 511); if (g->port != sk[i].port) { drop_n++; continue; } u32 n = g->len > max ? max : g->len; memcpy(G(A(1)), g->d, n); if (fr) { memset(G(fr), 0, 16); st_u8(fr, 16); st_u8(fr + 1, 2); st_u16(fr + 2, PORT); st_u32(fr + 4, addr_of(g->src)); st_u16(fr + 8, sk[i].port); } if (A(5)) st_u32(A(5), 16); U(); RET(n); } U(); RET(fail(35)); }
+static void udplog(const char *w, int s, u32 p, u32 n) { static int on = -1; static u32 k; static u64 t; if (on < 0) { char b[400]; scopy(b, g_root, 300); scopy(b + slen(b), "udplog.txt", 20); on = GetFileAttributesA(b) != ~0u; } if (!on) return; u64 x = now_us(); if (x - t > 1000000) { t = x; k = 0; } if (k++ > 8) return;      /* test aid udplog.txt: 8 fast packets each second */
+    char h[97]; u32 i = 0; for (; i < n && i < 48; i++) { u32 c = ld_u8(p + i); h[2 * i] = "0123456789abcdef"[c >> 4]; h[2 * i + 1] = "0123456789abcdef"[c & 15]; } h[2 * i] = 0; lg("[udp] %s %d, %u bytes: %s", w, s, n, h); }
+I(sceNetSendto) { u32 to = A(4), n = A(2); int s = to ? slot_at(ld_u32(to + 4)) : -1; udplog("to", s, A(1), n); if (s >= 0 && n <= 1500) { L(); if (mb[s].id && !d_send((u32)s, ld_u16(to + 8), G(A(1)), n)) put_frame((u32)s, 0, ld_u16(to + 8), G(A(1)), n); U(); } RET(n); }
+I(sceNetRecvfrom) { u32 i = A(0) - SK0, max = A(2), fr = A(4); if (i >= 32) RET(fail(9)); L(); while (dg_rd != dg_wr) { DG *g = dg + (dg_rd++ & 511); if (g->port != sk[i].port) { drop_n++; continue; } u32 n = g->len > max ? max : g->len; memcpy(G(A(1)), g->d, n); udplog("from", g->src, A(1), n); if (fr) { memset(G(fr), 0, 16); st_u8(fr, 16); st_u8(fr + 1, 2); st_u16(fr + 2, PORT); st_u32(fr + 4, addr_of(g->src)); st_u16(fr + 8, sk[i].port); } if (A(5)) st_u32(A(5), 16); U(); RET(n); } U(); RET(fail(35)); }
 I(sceNetHtons) { u32 a = A(0); RET((a & 255) << 8 | (a >> 8 & 255)); } I(sceNetNtohs) { u32 a = A(0); RET((a & 255) << 8 | (a >> 8 & 255)); } I(sceNetHtonl) { RET(__builtin_bswap32(A(0))); } I(sceNetNtohl) { RET(__builtin_bswap32(A(0))); }
 static struct { u32 fd, ev; u64 data; } ep[8];      /* the game has one wait list with the one socket for fast packets */
 I(sceNetEpollCreate) { RET(0x80); } I(sceNetEpollDestroy) { memset(ep, 0, sizeof ep); RET(0); }
@@ -229,6 +234,12 @@ I(sceNetEpollWait) { u32 p = A(1), max = A(2), n = 0; L(); int have = dg_rd != d
 static struct { u32 used, started, poll, cut; int s; u32 sent; } ru[16];      /* id = index + 1; s: the other player's place; cut: it was open and the other side is gone */
 enum { RU_BLOCK = 0x80770016u, RU_END = 0x80770024u };
 static int ru_open(u32 i) { int s = ru[i].s; if (!ru[i].started || s < 0) return 0; int o = room.in && mb[s].id && mb[s].open; if (o) ru[i].cut = 1; return o ? 1 : ru[i].cut ? -1 : 0; }      /* lock held */
+static void test_map(u32 p, u32 n) {      /* test aid, test runs only: testmap.txt = the map's number, put into the host's "the map is ..." message (0A) and its own match */
+    char b[16]; u32 v = 0, o = ld_u32(0x81865C28), t = ld_u32(0x818612B8); static int tr = -1; if (tr < 0) tr = GetFileAttributesA("timelimit.txt") != 0xFFFFFFFFu; if (!tr || n < 9 || ld_u8(p) != 0x0A || !o) return;
+    if (t) for (u32 i = 0; i < ld_u32(t + 4) && i < 40; i++) { u32 e = ld_u32(t + 8 + 4 * i); if (e) NLOG("map %u = %s", i, STR(e + 4)); }
+    HANDLE h = CreateFileA("testmap.txt", 0x80000000u, 3, 0, 3, 0, 0); u32 got = 0; if (h == (HANDLE)-1) return; ReadFile(h, b, 15, &got, 0); CloseHandle(h);
+    for (u32 i = 0; i < got && b[i] >= '0' && b[i] <= '9'; i++) v = v * 10 + (u32)(b[i] - '0'); st_u8(p + 7, (u8)v); st_u8(o + 9, (u8)v); NLOG("test: map %u", v); }
+static void hexlog(const char *w, u32 p, u32 n) { static u32 lines; char h[161]; u32 k = 0; static int on = -1; if (on < 0) { char b[400]; scopy(b, g_root, 300); scopy(b + slen(b), "udplog.txt", 20); on = GetFileAttributesA(b) != ~0u; } if (!on || lines++ > 150) return; for (; k < n && k < 80; k++) { h[2 * k] = "0123456789abcdef"[ld_u8(p + k) >> 4]; h[2 * k + 1] = "0123456789abcdef"[ld_u8(p + k) & 15]; } h[2 * k] = 0; NLOG("%s %u bytes: %s", w, n, h); }
 I(sceRudpInit) { RET(0); } I(sceRudpEnableInternalIOThread) { RET(0); } I(sceRudpSetEventHandler) { RET(0); } I(sceRudpSetOption) { RET(0); } I(sceRudpPollCreate) { RET(1); } I(sceRudpPollDestroy) { RET(0); } I(sceRudpEnd) { memset(ru, 0, sizeof ru); RET(0); }
 I(sceRudpCreateContext) { for (u32 i = 0; i < 16; i++) if (!ru[i].used) { memset(ru + i, 0, sizeof ru[i]); ru[i].used = 1; ru[i].s = -1; st_u32(A(2), i + 1); RET(0); } RET(0x80770002u); }
 I(sceRudpBind) { RET(0); }
@@ -236,8 +247,20 @@ I(sceRudpInitiate) { u32 i = A(0) - 1; int s = slot_at(ld_u32(A(1) + 4)); if (i 
 I(sceRudpTerminate) { u32 i = A(0) - 1; if (i < 16 && ru[i].used) { L(); if (ru[i].started && ru[i].s >= 0 && mb[ru[i].s].id) put_frame((u32)ru[i].s, 3, 0, "", 0), mb[ru[i].s].open = 0; U(); ru[i].used = 0; } RET(0); }
 I(sceRudpGetOption) { u32 i = A(0) - 1; if (A(1) == 14 && A(2)) { L(); int o = i < 16 ? ru_open(i) : -1; U(); st_u32(A(2), o < 0 ? RU_END : 0); } RET(0); }
 I(sceRudpPollControl) { u32 i = A(2) - 1; if (i < 16) ru[i].poll = A(1) == 3 ? 0 : A(3) | 0x100; RET(0); }
-static u32 ru_len(u32 i) { MEM *m = mb + ru[i].s; return m->wr - m->rd; }
+static u32 ru_len(u32 i) { MEM *m = mb + ru[i].s; return m->wr == m->rd ? 0 : m->r[m->rd & (RBUF - 1)] | (u32)m->r[(m->rd + 1) & (RBUF - 1)] << 8; }
 I(sceRudpPollWait) { u32 p = A(1), max = A(2), n = 0; L(); for (u32 i = 0; i < 16 && n < max; i++) if (ru[i].used && ru[i].poll) { int o = ru_open(i); u32 e = o < 0 ? 8 : o > 0 ? 2 | (ru_len(i) ? 1 : 0) : 0; if (!e) continue; st_u32(p + 8 * n, i + 1); st_u16(p + 8 * n + 4, 0); st_u16(p + 8 * n + 6, (u16)e); n++; } U(); RET(n); }
 I(sceRudpGetSizeReadable) { u32 i = A(0) - 1, r = RU_END; L(); if (i < 16 && ru[i].used) { int o = ru_open(i); r = o < 0 ? RU_END : o ? ru_len(i) : 0; } U(); RET(r); }
-I(sceRudpRead) { u32 i = A(0) - 1, n = 0, max = A(2); L(); int o = i < 16 && ru[i].used ? ru_open(i) : -1; if (o > 0) { MEM *m = mb + ru[i].s; n = ru_len(i); if (n > max) n = max; for (u32 k = 0; k < n; k++) st_u8(A(1) + k, m->r[(m->rd + k) & (RBUF - 1)]); m->rd += n; } U(); RET(n ? n : o < 0 ? RU_END : RU_BLOCK); }
-I(sceRudpWrite) { u32 i = A(0) - 1, n = A(2); if (n > 30000) n = 30000; L(); int o = i < 16 && ru[i].used ? ru_open(i) : -1; if (o > 0) put_frame((u32)ru[i].s, 2, 0, G(A(1)), n); U(); RET(o > 0 ? n : o < 0 ? RU_END : RU_BLOCK); }
+I(sceRudpRead) { u32 i = A(0) - 1, n = 0, max = A(2); L(); int o = i < 16 && ru[i].used ? ru_open(i) : -1; if (o > 0) { MEM *m = mb + ru[i].s; u32 all = ru_len(i); n = all > max ? max : all; for (u32 k = 0; k < n; k++) st_u8(A(1) + k, m->r[(m->rd + 2 + k) & (RBUF - 1)]); if (n && n == all) m->rd += n + 2; else if (n) { m->rd += n; all -= n; m->r[m->rd & (RBUF - 1)] = (u8)all; m->r[(m->rd + 1) & (RBUF - 1)] = (u8)(all >> 8); }  if (n) hexlog("got", A(1), n); } U(); RET(n ? n : o < 0 ? RU_END : RU_BLOCK); }
+I(sceRudpWrite) { u32 i = A(0) - 1, n = A(2); if (n > 30000) n = 30000; test_map(A(1), n); L(); int o = i < 16 && ru[i].used ? ru_open(i) : -1; if (o > 0) { put_frame((u32)ru[i].s, 2, 0, G(A(1)), n); hexlog("sent", A(1), n); } U(); RET(o > 0 ? n : o < 0 ? RU_END : RU_BLOCK); }
+
+/* ---- the F3 panel's online part (render.c, once a second): what it says, one line each; the number of lines */
+int on_perf(char o[][96], int max) {
+    static u32 ps, pg, hi[M8], nr[M8]; static u64 at; int n = 0; u64 now = now_us(); if (max < 1) return 0; L();
+    if (!room.in) { fmtname(o[n++], "Online: %s", on_tag[0] ? "not in a game" : "not in a game, no gamertag yet"); at = 0; U(); return n; }
+    u32 cnt = 0; for (int s = 0; s < M8; s++) cnt += mb[s].id != 0; u32 ms = at ? (u32)((now - at) / 1000) : 0, tx = sent_n + d_tx, rx = got_n + d_rx;
+    if (ping_ms >= 0) fmtname(o[n++], "Online: %u of %u players, server %d ms%s", cnt, room.max, ping_ms, room.owner == room.me ? ", you are the host" : ""); else fmtname(o[n++], "Online: %u of %u players%s", cnt, room.max, room.owner == room.me ? ", you are the host" : "");
+    if (n < max) { if (ms > 200) fmtname(o[n++], "Packets each second: %u sent, %u received", (tx - ps) * 1000 / ms, (rx - pg) * 1000 / ms); else fmtname(o[n++], "Packets each second: measuring"); } ps = tx; pg = rx; at = now;
+    for (int s = 0; s < M8 && n < max; s++) { MEM *m = mb + s; DP *p = dp + s; if (!m->id || m->id == room.me) continue; const char *h = m->id == room.owner ? " (host)" : "";
+        u32 dh = p->hi - hi[s], dn = p->nrx - nr[s], lost = p->st == 2 && hi[s] && dh < 5000 && dh > dn ? (dh - dn) * 100 / dh : 0; hi[s] = p->hi; nr[s] = p->nrx;
+        if (p->st == 2) fmtname(o[n++], "%s%s: DIRECT, ping %d ms, lost %u%%, saved %u", m->tag, h, p->rtt, lost, p->spare); else fmtname(o[n++], "%s%s: through the server%s", m->tag, h, p->st == 1 ? ", trying a direct way" : d_off ? "" : p->st == 3 ? ", no direct way" : ""); }
+    U(); return n; }

@@ -45,7 +45,7 @@ if (-not $Update) {
     if (Test-Path "$GameFiles\resistance_cover.ico") { Copy-Item "$GameFiles\resistance_cover.ico" "$Target\" -Force }
     $run = "$Target\recomp\run"
     if (-not (Test-Path "$run\graphics.txt")) { Set-Content "$run\fps60.txt" '' -Encoding ascii; Set-Content "$run\fullscreen.txt" '' -Encoding ascii }
-    if ($SavesFrom -and (Test-Path $SavesFrom)) { foreach ($n in 'save', 'save_ngplus', 'keybinds.txt', 'graphics.txt') { if ((Test-Path "$SavesFrom\$n") -and -not (Test-Path "$run\$n")) { Copy-Item "$SavesFrom\$n" "$run\$n" -Recurse } }; Write-Host "  Your saves and settings were copied from $SavesFrom" }
+    if ($SavesFrom -and (Test-Path $SavesFrom)) { foreach ($n in 'save', 'save_ngplus', 'keybinds.txt', 'graphics.txt', 'gamertag.txt') { if ((Test-Path "$SavesFrom\$n") -and -not (Test-Path "$run\$n")) { Copy-Item "$SavesFrom\$n" "$run\$n" -Recurse } }; Write-Host "  Your saves and settings were copied from $SavesFrom" }
 }
 # 4. a private copy of Python for the translator, from python.org
 $py = "$Target\python\python.exe"

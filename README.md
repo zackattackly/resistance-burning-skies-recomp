@@ -432,3 +432,14 @@ New Game resets them at all).
 - v0.1.3 (user): "You are on the current version" above the number once the server has answered that nothing is newer (upd_cur); UPDATE NOW in its place otherwise; only the number without an answer. The installer's desktop and Start menu shortcuts were checked with a real install.
 - tools\shortcuts.ps1 points the desktop and Start menu shortcuts at the installed game (run it from a real terminal). Since Dec 22 the user plays the installed copy; its saves were copied from here.
 - Tested with the real files: a fresh install (translated code, shaders and image identical to this folder's), an update, and an update that does not compile (undone, save untouched). Button and version seen in pictures of test runs. An update from the real server works too (v0.1.0 -> v0.1.2, a real click, ~12 s, saves untouched). NOT yet seen: the installer's own Python download (the test used a copy of this PC's Python).
+
+## Online play (Dec 22)
+- User: "lets make online work"; the gamertag page comes when Multiplayer is clicked (not at Start), and Change Gamertag is in the multiplayer menu (the old LEADERBOARDS entry); must work on every map.
+- `dist\online\worker.js` = room server on Cloudflare (`resistance-recomp-online`, deploy.ps1 from a terminal of the user): names (one per PC), room list, relay over a WebSocket. Its address and key are in online.txt (not in git; make_dist.ps1 packs it).
+- `rt\online.c` answers the Vita's online functions (sign-in, online pass, Matching2 rooms, signaling, sockets, RUDP); `rt\direct.h` = hole punching over UDP with spare copies, the server as fallback; `rt\gamertag.h` = the page.
+- Name in run\gamertag.txt. PSNSignIn "0" is the title screen's, "1" the Multiplayer button's: only "1" may ask for a name.
+- Lessons: sceNpMatching2RegisterContextCallback has (callback, arg), no context, so the "started" event went nowhere and matchmaking stood still; GetWorldInfoList must report rooms, else the game makes one without searching;
+  sceRudpRead must give ONE message per call (each kept with its length): glued together, the game reads only the first. That lost the "map is ..." message (0A: map at +7, type at +8), so the joiner had no map
+  and its loading screen went to the campaign's intro (LoadingScreenTransition_Main: unknown map = singlePlayer).
+- A match needed 4 (small) / 6 (large) players (RoomQuorumSmall / Large, [81F66EB0 + 0x98 + 0xC0]); the port sets both to 2.
+- Test: two copies (run and run2) on one PC with timelimit.txt; testmap.txt = the map's number (6 Docks, 7 Ellis Island, 8 Sewers, 9 SRPA 5, 10 Rooftops, 11 Streets); nodirect.txt = server only; punchloss.txt = drops packets.

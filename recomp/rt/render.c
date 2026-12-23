@@ -116,7 +116,7 @@ static void ring_fix(CMD *d) {
         X = 480 + (X - 480) * s; Y = 272 + (Y - 272) * s; float bx = X / 480 - 1 - m[3], by = 1 - Y / 272 - m[7]; float x = (bx * m[5] - by * m[1]) / det, y = (m[0] * by - m[4] * bx) / det;
         q[0] = (s16)(x < 0 ? x - 0.5f : x + 0.5f); q[1] = (s16)(y < 0 ? y - 0.5f : y + 0.5f); }
 }
-static void tdim(const u32 *w, u32 *W, u32 *H); static void bmp(const char *name, const u8 *p, u32 w, u32 h); static void fmtname(char *b, const char *f, ...);
+static void tdim(const u32 *w, u32 *W, u32 *H); static void bmp(const char *name, const u8 *p, u32 w, u32 h); void fmtname(char *b, const char *f, ...);
 /* While a second fire aims (0.3-1.3 s after the game first slowed down): every HUD picture, where it is drawn, and the picture as aim_HASH.bmp (once each). Log "[aimhud]". */
 static void aim_hud(CMD *d, u32 t, u32 hash) {
     static u32 seen[64], ns; int is = 0; for (u32 i = 0; i < ns; i++) if (seen[i] == hash) is = 1; if (ns >= 64 && !is) return;
@@ -383,7 +383,7 @@ static u32 sumup(u32 a, u32 n) {                          /* all of a texture up
     return (u32)(h ^ h >> 32);
 }
 static void said_fmt(u32 f, const u32 *w) { static u32 said[8]; if (said[f >> 5] >> (f & 31) & 1) return; said[f >> 5] |= 1u << (f & 31); lg("texture format %02x is not known (%08x %08x %08x %08x)", f, w[0], w[1], w[2], w[3]); }
-static void bmp(const char *name, const u8 *p, u32 w, u32 h); static void fmtname(char *b, const char *f, ...);
+static void bmp(const char *name, const u8 *p, u32 w, u32 h); void fmtname(char *b, const char *f, ...);
 /* The touch hand is shown as the key that does it, E (input.c: E touches the thing). Two pictures of the HUD, known by their contents (sumup):
    the round button on the thing (128x128, ring around a dark face, gold hand) and the white hand at the screen's edge (64x64; its arrow is a picture of its own).
    They are redrawn here from the game's own picture when it is made; nothing is stored. noekey.txt = the hands. */
@@ -722,7 +722,7 @@ static void bmp(const char *name, const u8 *p, u32 w, u32 h) {      /* rows from
     char b[400]; u8 hd[54] = { 'B', 'M' }; u32 n; *(u32 *)(hd + 2) = 54 + w * h * 4; *(u32 *)(hd + 10) = 54; *(u32 *)(hd + 14) = 40; *(s32 *)(hd + 18) = w; *(s32 *)(hd + 22) = -(s32)h; *(u32 *)(hd + 26) = 1 | 32 << 16;
     HANDLE f = CreateFileA(path(b, name), 0x40000000u, 0, 0, 2, 0, 0); WriteFile(f, hd, 54, &n, 0); WriteFile(f, p, w * h * 4, &n, 0); CloseHandle(f);
 }
-static void fmtname(char *b, const char *f, ...) { __builtin_va_list a; __builtin_va_start(a, f); fmt(b, 90, f, a); __builtin_va_end(a); }
+void fmtname(char *b, const char *f, ...) { __builtin_va_list a; __builtin_va_start(a, f); fmt(b, 90, f, a); __builtin_va_end(a); }
 static void dump_surfaces(void) {                        /* test aid: every surface as a picture */
     u8 *p = VirtualAlloc(0, 4096 * 4096 * 4, 0x3000, 4); char n[90];
     for (u32 i = 0; i < ncs; i++) if (cs[i].tex && cs[i].used + 3 > frame) { glGetTextureImage(cs[i].tex, 0, 0x80E1, 0x1401, 4096 * 4096 * 4, p); u32 W = cs[i].w * cs[i].sc, H = cs[i].h * cs[i].sc; if (W > 4096 || H > 4096) continue; for (u32 k = 3; k < W * H * 4; k += 4) p[k] = 255; fmtname(n, "surf_%x_%ux%u.bmp", cs[i].addr, W, H); bmp(n, p, W, H); }
@@ -755,7 +755,7 @@ static void perf_frame_end(void) {
 }
 static void perf_draw(s32 W, s32 H, u32 sw, u32 sh) {
     static int was; int k = r_keys[0x72] != 0; if (perf_on < 0) perf_on = exists("perf.txt"); if (k && !was) { perf_on = !perf_on; lg("performance panel %s (F3)", perf_on ? "on" : "off"); } was = k;
-    static u64 t0, last, worst, sum; static u32 n, dr0, sc0, drops, gf0; static u64 pk, pu, gk, gu, rk, ru, sk, su; static char line[8][96]; static int nl; u64 now = now_us();
+    static u64 t0, last, worst, sum; static u32 n, dr0, sc0, drops, gf0; static u64 pk, pu, gk, gu, rk, ru, sk, su; static char line[20][96]; static int nl; u64 now = now_us();
     if (last) { u64 d = now - last; sum += d; if (d > worst) worst = d; n++; drops += d > 45000; } last = now; if (!t0) t0 = now;
     if (now - t0 >= 1000000) {
         u64 el = now - t0, a, b, c2, k2, u2, ik, ip, ii; float s = el / 1e6f;
@@ -776,19 +776,19 @@ static void perf_draw(s32 W, s32 H, u32 sw, u32 sh) {
         fmtname(line[nl++], "Whole program %d%% of the CPU", (int)(total + 0.5f));
         { const char *g = glGetString(0x1F01); u32 i = 0; for (; g && g[i] && g[i] != '/' && i < 60; i++) line[nl][i] = g[i]; line[nl++][i] = 0; } (void)gpu;
         fmtname(line[nl++], "%u draws, %u scenes per frame", n ? draws / n : 0, n ? scenes / n : 0);
-        fmtname(line[nl++], "Memory %u MB   Picture %ux%u (%ux)", (u32)(mi.ws >> 20), sw, sh, g_scale);
+        fmtname(line[nl++], "Memory %u MB   Picture %ux%u (%ux)", (u32)(mi.ws >> 20), sw, sh, g_scale); { extern int on_perf(char (*)[96], int); if (perf_on > 0) nl += on_perf(line + nl, 12); }
         if (perf_on > 0) { static u32 nlog; if (nlog++ % 10 == 0) lg("[perf] %s | %s | %s | %s | %s", line[0], line[1], line[2], line[3], line[4]); }
         t0 = now; n = 0; sum = 0; worst = 0; drops = 0;
         if (perf_on > 0) {
-            enum { PW = 540, PH = 8 * 22 + 12 }; static HANDLE mdc, font; static u8 *bits;
+            enum { PW = 540, PH = 20 * 22 + 12 }; static HANDLE mdc, font; static u8 *bits;
             if (!mdc) { mdc = CreateCompatibleDC(0); struct { u32 size; s32 w, h; u16 planes, bpp; u32 comp, isz, xp, yp, used, imp; } bi = { 40, PW, -PH, 1, 32 }; HANDLE bm = CreateDIBSection(mdc, &bi, 0, (void **)&bits, 0, 0); SelectObject(mdc, bm);
                 font = CreateFontA(-17, 0, 0, 0, 600, 0, 0, 0, 0, 0, 0, 5, 0, "Segoe UI"); SelectObject(mdc, font); SetBkMode(mdc, 1); glCreateTextures(0x0DE1, 1, &perf_tex); glTextureStorage2D(perf_tex, 1, 0x8058, PW, PH); glCreateFramebuffers(1, &perf_fbo); glNamedFramebufferTexture(perf_fbo, 0x8CE0, perf_tex, 0); }
             for (u32 i = 0; i < PW * PH; i++) ((u32 *)bits)[i] = 0x00141414;
-            for (int i = 0; i < nl; i++) { SetTextColor(mdc, i == 0 ? 0x0040E0FF : 0x00E8E8E8); TextOutA(mdc, 10, 6 + 22 * i, line[i], (s32)slen(line[i])); }
+            for (int i = 0; i < nl; i++) { SetTextColor(mdc, i == 0 ? 0x0040E0FF : i >= 8 ? 0x0090E890 : 0x00E8E8E8); TextOutA(mdc, 10, 6 + 22 * i, line[i], (s32)slen(line[i])); }
             GdiFlush(); glPixelStorei(0x0CF2, 0); glTextureSubImage2D(perf_tex, 0, 0, 0, PW, PH, 0x80E1, 0x1401, bits);
         }
     }
-    if (perf_on > 0 && perf_fbo) { s32 PW = 540, PH = 8 * 22 + 12, x = 12, y = H - 12; glBlitNamedFramebuffer(perf_fbo, 0, 0, 0, PW, PH, x, y, x + PW, y - PH, 0x4000, 0x2600); }
+    if (perf_on > 0 && perf_fbo) { s32 PW = 540, PH = 20 * 22 + 12, x = 12, y = H - 12; PH = nl * 22 + 12; glBlitNamedFramebuffer(perf_fbo, 0, 0, 0, PW, PH, x, y, x + PW, y - PH, 0x4000, 0x2600); }
     (void)W;
 }
 /* Key binding panel (F1 in the game window; input.c keeps the bindings): one row per action, two keys each. Click a box (or pick it with the

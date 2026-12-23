@@ -46,6 +46,18 @@ Single Player asks which game you want:
 - **New Game** opens the normal campaign. Continue is in there too.
 - **New Game +** has every weapon and every mission from the start, with its own save. You still assign the Grey Tech upgrades yourself on the first run.
 
+## Play online
+
+1. Click **Multiplayer**. The first time, a page asks you to make a gamertag. You need one to go on, and nobody else can have the same one.
+2. Pick **Matchmaking**, then a mode and a game size. You join a game that is waiting for players, or start a new one that others can join.
+3. Vote for a map. The match starts when at least 2 players are there, up to 8 can play.
+
+Everyone needs the same version of the port. To meet a friend, both pick the same mode and size.
+
+To change your name later, pick **Change Gamertag** in the multiplayer menu.
+
+The game tries to connect the players' PCs directly to each other (hole punching), which gives the least delay. This means the other players' PCs can see your internet address. If a direct connection does not work, the match goes through the port's server instead.
+
 ## Update
 
 When a newer version is out, an **UPDATE NOW** button appears at the bottom right of the menus, above the version number. If you have the newest version, it says **You are on the current version** there instead. With no internet it shows only the version number.

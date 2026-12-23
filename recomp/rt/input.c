@@ -6,10 +6,10 @@
 extern volatile s32 r_mouse[3], r_move[2]; extern volatile u8 r_keys[256]; extern volatile u64 r_keyt[256]; extern volatile u32 r_wheel_n, r_wheel_up; extern u32 g_frames; volatile u64 in_look_at; volatile float in_sens = 0.5f;
 int have(const char *n) { char b[400]; scopy(b, g_root, 300); scopy(b + slen(b), n, 60); return GetFileAttributesA(b) != 0xFFFFFFFF; }
 int in_playing(void) { return in_look_at && now_us() - in_look_at < 200000; }
-typedef struct { u32 f, x, y, kind; } STEP; static STEP st[96]; static int nst = -1;
+typedef struct { u32 f, x, y, kind; } STEP; static STEP st[500]; static int nst = -1;
 static STEP *script(u32 kind, u32 from) {                     /* the next step of this kind that is active now */
-    if (nst < 0) { nst = 0; char p[400]; static char b[4000]; u32 l = 0; scopy(p, g_root, 300); scopy(p + slen(p), "clicks.txt", 40); HANDLE h = CreateFileA(p, 0x80000000u, 3, 0, 3, 0, 0); if (h != (HANDLE)-1) { ReadFile(h, b, 3999, &l, 0); CloseHandle(h); }
-        u32 v[3] = { 0 }, k = 0, dig = 0, kk = 't'; for (char *q = b; l; q++) { if (*q >= '0' && *q <= '9') { v[k] = v[k] * 10 + *q - '0'; dig = 1; } else { if (dig) { dig = 0; if (k < 2) k++; } if (*q == 'k' || *q == 'm' || *q == 'h') kk = *q; if (*q == '\n' || !*q) { if (v[0] && nst < 96) st[nst++] = (STEP){ v[0], v[1], v[2], kk }; v[0] = v[1] = v[2] = k = 0; kk = 't'; } if (!*q) break; } } }
+    if (nst < 0) { nst = 0; char p[400]; static char b[12000]; u32 l = 0; scopy(p, g_root, 300); scopy(p + slen(p), "clicks.txt", 40); HANDLE h = CreateFileA(p, 0x80000000u, 3, 0, 3, 0, 0); if (h != (HANDLE)-1) { ReadFile(h, b, 11999, &l, 0); CloseHandle(h); }
+        u32 v[3] = { 0 }, k = 0, dig = 0, kk = 't'; for (char *q = b; l; q++) { if (*q >= '0' && *q <= '9') { v[k] = v[k] * 10 + *q - '0'; dig = 1; } else { if (dig) { dig = 0; if (k < 2) k++; } if (*q == 'k' || *q == 'm' || *q == 'h') kk = *q; if (*q == '\n' || !*q) { if (v[0] && nst < 500) st[nst++] = (STEP){ v[0], v[1], v[2], kk }; v[0] = v[1] = v[2] = k = 0; kk = 't'; } if (!*q) break; } } }
     extern volatile u32 g_halves; u32 gf = g_halves / 2;      /* the script counts in 30ths of a second */
     for (int i = from; i < nst; i++) if (st[i].kind == kind && gf >= st[i].f && gf < st[i].f + (kind == 'h' ? 60 : 5)) return &st[i]; return 0;
 }
