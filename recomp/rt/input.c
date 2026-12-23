@@ -154,15 +154,15 @@ static void give(const PAD *p, u32 kind) { if (p) { PAD q = *p; sticks(&q); stat
 static u32 pad_thread(void *u) {
     void *us = LoadLibraryExA("user32.dll", 0, 0x800), *x = LoadLibraryExA("xinput1_4.dll", 0, 0x800), *k32 = LoadLibraryExA("kernel32.dll", 0, 0x800); rl = GetProcAddress(us, "GetRawInputDeviceList"); ri = GetProcAddress(us, "GetRawInputDeviceInfoA");
     u32 (__stdcall *get)(u32, void *) = x ? GetProcAddress(x, "XInputGetState") : 0; void *(__stdcall *mkev)(void *, int, int, const char *) = GetProcAddress(k32, "CreateEventA"); int (__stdcall *result)(HANDLE, void *, u32 *, int) = GetProcAddress(k32, "GetOverlappedResult"), (__stdcall *cancel)(HANDLE) = GetProcAddress(k32, "CancelIo"), (__stdcall *reset)(HANDLE) = GetProcAddress(k32, "ResetEvent");
-    u32 on = 0, psn = 0, g; u64 look = 0, last = 0; HANDLE h = 0, ev = mkev(0, 1, 0, 0); static struct { u64 a, b, c; void *ev; } ov; static u8 rep[1024]; int pend = 0; PAD ps = { 0 };
+    u32 on = 0, psn = 0, g; u64 look = 0, last = 0; HANDLE h = 0, ev = mkev(0, 1, 0, 0); static struct { u64 a, b, c; void *ev; } ov; static u8 rep[1024]; int pend = 0, heard = 0; PAD ps = { 0 };      /* heard: a report came since it was opened (a paired Bluetooth controller is listed, and opens, even while it is off) */
     for (;;) {
         u64 now = now_us(); int scan = !look || now - look > 2000000, got = 0; if (scan) { look = now; psn = (u32)ps_find(); }
         if (get) for (u32 i = 0; i < 4; i++) if (scan || on >> i & 1) { struct { u32 n; PAD p; } s; if (get(i, &s) == 0) { on |= 1u << i; if (!got) give(&s.p, psn ? 2 : 1); got = 1; } else on &= ~(1u << i); }
         if (got || !psn) { if (h) { cancel(h); if (pend) result(h, &ov, &g, 1); CloseHandle(h); h = 0; pend = 0; } if (!got) give(0, 0); Sleep(got ? 4 : 250); continue; }
-        if (!h) { h = CreateFileA(ps_path, 0x80000000u, 3, 0, 3, 0x40000000u, 0); if (h == (HANDLE)-1) { h = 0; Sleep(500); continue; } last = now; memset(&ps, 0, sizeof ps); }
+        if (!h) { h = CreateFileA(ps_path, 0x80000000u, 3, 0, 3, 0x40000000u, 0); if (h == (HANDLE)-1) { h = 0; Sleep(500); continue; } last = now; heard = 0; memset(&ps, 0, sizeof ps); }
         int bad = 0; g = 0; if (!pend) { memset(&ov, 0, sizeof ov); ov.ev = ev; reset(ev); pend = 1; if (!ReadFile(h, rep, sizeof rep, &g, &ov) && GetLastError() != 997) bad = 1, pend = 0; }
-        if (pend && WaitForSingleObject(ev, 20) == 0) { pend = 0; if (result(h, &ov, &g, 0)) { if (ps_decode(rep, g, &ps)) last = now; } else bad = 1; }
-        if (bad || now - last > 3000000) { cancel(h); if (pend) result(h, &ov, &g, 1); CloseHandle(h); h = 0; pend = 0; give(0, 0); Sleep(200); continue; } give(&ps, 2);
+        if (pend && WaitForSingleObject(ev, 20) == 0) { pend = 0; if (result(h, &ov, &g, 0)) { if (ps_decode(rep, g, &ps)) last = now, heard = 1; } else bad = 1; }
+        if (bad || now - last > 3000000) { cancel(h); if (pend) result(h, &ov, &g, 1); CloseHandle(h); h = 0; pend = 0; give(0, 0); Sleep(200); continue; } if (heard) give(&ps, 2);
     }
 }
 static void pad_start(void) { static u32 once; if (!__atomic_exchange_n(&once, 1, 5) && !have("nopad.txt")) CreateThread(0, 0x10000, pad_thread, 0, 0x10000, 0); }

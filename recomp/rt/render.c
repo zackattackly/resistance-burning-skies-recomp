@@ -11,7 +11,7 @@ typedef struct { u32 style; s64 (__stdcall *proc)(HANDLE, u32, u64, s64); s32 cl
 typedef struct { HANDLE wnd; u32 msg; u64 wp; s64 lp; u32 time; s32 x, y; } MSG_;
 typedef struct { u16 size, ver; u32 flags; u8 type, bits, x[14], depth, stencil, aux, layer, pad; u32 m[3]; } PFD_;
 WU(u16) RegisterClassA(const WNDCLASS_ *); WU(HANDLE) CreateWindowExA(u32, const char *, const char *, u32, s32, s32, s32, s32, HANDLE, HANDLE, HANDLE, void *); WU(s64) DefWindowProcA(HANDLE, u32, u64, s64);
-WU(int) PeekMessageA(MSG_ *, HANDLE, u32, u32, u32); WU(s64) DispatchMessageA(const MSG_ *); WU(int) ShowWindow(HANDLE, int); WU(HANDLE) GetDC(HANDLE); WU(int) GetClientRect(HANDLE, s32 *); WU(int) AdjustWindowRect(s32 *, u32, int);
+WU(int) PeekMessageA(MSG_ *, HANDLE, u32, u32, u32); WU(s64) DispatchMessageA(const MSG_ *); WU(int) ShowWindow(HANDLE, int); WU(HANDLE) FindWindowA(const char *, const char *); WU(int) SetForegroundWindow(HANDLE); WU(int) IsIconic(HANDLE); WU(HANDLE) GetDC(HANDLE); WU(int) GetClientRect(HANDLE, s32 *); WU(int) AdjustWindowRect(s32 *, u32, int);
 WU(HANDLE) LoadCursorA(HANDLE, const char *); WU(HANDLE) LoadIconA(HANDLE, const char *); WU(int) SetProcessDPIAware(void); WU(int) GetSystemMetrics(int); WU(int) RegisterRawInputDevices(const void *, u32, u32); WU(u32) GetRawInputData(void *, u32, void *, u32 *, u32); WU(int) ClipCursor(const s32 *); WU(HANDLE) SetCursor(HANDLE); WU(HANDLE) GetForegroundWindow(void); WU(int) ClientToScreen(HANDLE, s32 *); WU(int) SetCursorPos(int, int);
 WG(int) ChoosePixelFormat(HANDLE, const PFD_ *); WG(int) SetPixelFormat(HANDLE, int, const PFD_ *); WG(int) SwapBuffers(HANDLE);
 WO(HANDLE) wglCreateContext(HANDLE); WO(int) wglMakeCurrent(HANDLE, HANDLE); WO(void *) wglGetProcAddress(const char *);
@@ -1016,6 +1016,8 @@ static int start_gl(void) {
     glGenBuffers(1, &ringb); glBindBuffer(0x8892, ringb); glBufferStorage(0x8892, RINGB, 0, 0x2 | 0x40 | 0x80); ringp = glMapBufferRange(0x8892, 0, RINGB, 0x2 | 0x40 | 0x80); if (!ringp) { lg("no mapped buffer"); return 0; }
     glGenVertexArrays(1, &vao); glGenProgramPipelines(1, &pipe); conv_init(); tx = VirtualAlloc(0, NT * sizeof(TEX), 0x3000, 4); q = VirtualAlloc(0, NQ * sizeof(CMD), 0x3000, 4); return 1;
 }
+/* Dec 23 (user: "its oppening two"): a second start while the game runs brings that game to the front and ends (main.c, before the log is touched). Test runs are not counted (their window has another title). */
+int r_already(void) { for (int i = 0; i < 20; i++) { HANDLE w = FindWindowA("ResistanceBurningSkies", "Resistance: Burning Skies"); if (!w) return 0; if (IsIconic(w)) ShowWindow(w, 9); SetForegroundWindow(w); if (i) return 1; Sleep(1500); } return 1; }      /* asked twice: an update starts the new game while the old one closes */
 static void pump(void) { MSG_ m; while (PeekMessageA(&m, 0, 0, 0, 1)) DispatchMessageA(&m); catch(); if (closing) { lg("window closed"); ExitProcess(0); } }
 static u32 thread(void *p) {
     int ok = start_gl(); r_on = ok ? 1 : 0; __atomic_store_n((u32 *)p, 1, __ATOMIC_RELEASE); if (!ok) return 0;

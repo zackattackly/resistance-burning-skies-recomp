@@ -168,6 +168,7 @@ static HANDLE rd(const char *rel) { char b[400]; scopy(b, g_root, 300); scopy(b 
 void start(void) {
     QueryPerformanceFrequency(&qpf); QueryPerformanceCounter(&qp0);
     u32 n = GetModuleFileNameA(0, g_root, 290); while (n && g_root[n - 1] != '\\') n--; g_root[n] = 0;      /* folder of the program, with the last \ */
+    { int r_already(void); char q[400]; scopy(q, g_root, 300); scopy(q + slen(q), "timelimit.txt", 40); if (GetFileAttributesA(q) == 0xFFFFFFFFu && r_already()) ExitProcess(0); }
     char b[400]; scopy(b, g_root, 300); scopy(b + slen(b), "resistance.log", 40); { char o[400]; scopy(o, g_root, 300); scopy(o + slen(o), "resistance_prev.log", 40); MoveFileExA(b, o, 1); }      /* the last session's log stays as resistance_prev.log */
     log_h = CreateFileA(b, 0x40000000u, 3, 0, 2, 0, 0);
     void calls_init(void); calls_init(); void on_start(void); on_start(); { int have(const char *); g_fuzz = have("fuzz.txt"); } lg("Resistance: Burning Skies, PC port. %u functions", g_nfuncs);

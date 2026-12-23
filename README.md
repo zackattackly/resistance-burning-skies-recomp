@@ -483,3 +483,6 @@ New Game resets them at all).
 - The right stick: the game ignores the first 41 % of the way; `look_curve` lays the whole way over 41-100 %. Measured with slider 50: turning starts right past the small dead zone. Sliders 0 / 100: about a quarter / double.
 - Screens that know only touch: Start (A, Enter), the weapon wheel (`slot_finger`: either stick), Grey Tech (`cube_finger`: A opens, d-pad / stick / W A S D turn, A unlocks, LB / RB or Q / E change the weapon).
 - Test aids in clicks.txt: b / c (buttons short / held), l / r (sticks). sticklog.txt, bindstest.txt, bindspage.txt, pstest.txt (PlayStation signs). Off switches: nopadtext.txt, nolookcurve.txt, nocubekeys.txt, noekey.txt.
+- "Opening two" (user): the program was linked as a console program, so Windows opened a text window beside the game; now /subsystem:windows (PowerShell does not wait for it: use Start-Process -Wait).
+  A second start brings the running game to the front and ends (render.c r_already; not in test runs). The first start after an update can take ~10 s (files opened 250 ms each, quicker every time: probably the antivirus).
+- A paired Bluetooth controller is listed and can be opened while it is off: it counts only after its first report (pad_thread `heard`).
