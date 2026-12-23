@@ -414,3 +414,13 @@ New Game resets them at all).
   keytext.h), Yes = mainMenu_viewEULA; back from either page goes to the choice page.
 - menu_patch's two Load Level changes (0x131A1, 0x1345D) are now only made with allmissions.txt: the normal mission select is the game's own (missions before the one being played; none during mission 1).
 - A short test run: all patches fit, no faults up to the title screen; the pages themselves were not reached (scripted Enter does not work on the title screen; clicks do: Start = 954 750 after frame 620).
+
+## Installer, updates, private GitHub (Dec 22)
+- User: game files in one folder, an installer, an updater with UPDATE NOW in the menus only when there is an update, Cloudflare if needed, a private GitHub, a how-to.
+- `Resistance game files\` (2.9 GB; shortcut on the desktop, because the desktop is in OneDrive): game, elf (the four decrypted programs), hd, ng_template, icon. Never upload.
+- `make.ps1` makes resistance.exe from game\ and elf\ (stamps in elf\made_*.txt skip finished steps; ~4 min the first time, under 1 min for a change in rt\). arm2c.py only writes changed files. nids.txt replaces the emulator's list.
+- `dist\install.ps1` (default C:\Games\ResistanceRecomp; hard links for the game data, private Python in python\), `update.ps1` (backup, SHA-256, puts the old version back on failure), `dist\make_dist.ps1` (packs; refuses game data),
+  `dist\publish.ps1 VERSION "notes"` = pack + Cloudflare (`resistance-recomp-updates`, dist\updates) + git push + GitHub release. The key in dist\update.txt / dist\updates\secret.json is not in git: without it an installed copy cannot find updates.
+- `rt\update.h`: asks latest.txt at start and hourly when update.txt is there (never in this folder); button at the top of the menus, click or U. updatetest.txt = always shown, noupdate.txt = off.
+- Tested with the real files: a fresh install (translated code, shaders and image identical to this folder's), an update, and an update that does not compile (undone, save untouched). NOT yet seen: the button on the screen, an update from the real server,
+  and the installer's own Python download (the test used a copy of this PC's Python).

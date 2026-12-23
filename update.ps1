@@ -8,7 +8,7 @@ Set-Content $log "update started $(Get-Date -Format s)" -Encoding utf8; function
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 $form = New-Object System.Windows.Forms.Form; $form.Text = 'Resistance: Burning Skies - update'; $form.ClientSize = New-Object System.Drawing.Size(440, 104); $form.StartPosition = 'CenterScreen'; $form.FormBorderStyle = 'FixedDialog'; $form.ControlBox = $false; $form.TopMost = $true
 $label = New-Object System.Windows.Forms.Label; $label.SetBounds(16, 16, 408, 24); $label.Font = New-Object System.Drawing.Font('Segoe UI', 10); $form.Controls.Add($label)
-$bar = New-Object System.Windows.Forms.ProgressBar; $bar.SetBounds(16, 52, 408, 26); $form.Controls.Add($bar); $form.Show()
+$bar = New-Object System.Windows.Forms.ProgressBar; $bar.SetBounds(16, 52, 408, 26); $form.Controls.Add($bar); if (-not $NoStart) { $form.Show() }
 function Say([string]$t, [int]$p = -1) { $label.Text = $t; if ($p -ge 0) { $bar.Value = [math]::Min(100, $p) }; [System.Windows.Forms.Application]::DoEvents() }
 function Get-File([string]$url, [string]$to, [long]$size) { $rq = [Net.HttpWebRequest]::Create($url); $rq.UserAgent = 'Recomp'; $rq.Timeout = 20000; $rq.ReadWriteTimeout = 30000; $rs = $rq.GetResponse(); $in = $rs.GetResponseStream(); $out = [IO.File]::Create($to)
     try { $b = New-Object byte[] 131072; $t = [long]0; while (($n = $in.Read($b, 0, $b.Length)) -gt 0) { $out.Write($b, 0, $n); $t += $n; if ($size) { Say ('Downloading the update...  {0:N1} of {1:N1} MB' -f ($t / 1MB), ($size / 1MB)) ([int](40 * $t / $size)) } } } finally { $out.Close(); $in.Close(); $rs.Close() } }

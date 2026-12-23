@@ -12,7 +12,7 @@ $s += 'const struct { const char *n; u32 *count; } g_missing[] = {'; $s += ($mis
 # start functions: libc, libfios2, libult, then the program
 $s += 'const u32 g_starts[] = {0x830005E5, 0x83203B61, 0x83100001, 0x810BF8CD}; const u32 g_nstarts = 4;'
 $s | Set-Content "$here\missing.c" -Encoding ascii
-$flags = @('--target=x86_64-pc-windows-msvc', '-O1', '-march=x86-64-v3', '-ffp-contract=off', '-fwrapv', '-fno-strict-aliasing', '-ffreestanding', '-fno-builtin', '-fno-stack-protector', '-mno-stack-arg-probe', '-Wall', '-Wno-unused', '-Wno-ignored-attributes', '-Wno-missing-braces', '-Wno-pointer-sign', '-Wno-incompatible-library-redeclaration', "-I$here", '-c')
+$flags = @('--target=x86_64-pc-windows-msvc', '-O1', '-march=x86-64-v3', '-ffp-contract=off', '-fwrapv', '-fno-strict-aliasing', '-ffreestanding', '-fno-builtin', '-fno-stack-protector', '-mno-stack-arg-probe', '-Wall', '-Wno-unused', '-Wno-empty-body', '-Wno-parentheses', '-Wno-ignored-attributes', '-Wno-missing-braces', '-Wno-pointer-sign', '-Wno-incompatible-library-redeclaration', "-I$here", '-c')
 $o = @(); foreach ($f in @(Get-Item "$here\missing.c") + @(Get-ChildItem "$here\rt\*.c" | Sort-Object { if ($_.BaseName -eq '_first') { '0' } else { $_.BaseName } })) { & "$L\clang.exe" @flags $f.FullName -o "$obj\rt_$($f.BaseName).obj"; if ($LASTEXITCODE) { exit 1 }; $o += "$obj\rt_$($f.BaseName).obj" }
 $k = [regex]::Matches([IO.File]::ReadAllText("$here\rt\rt.h"), 'W\([^)]*\) (\w+)\(') | ForEach-Object { $_.Groups[1].Value }
 @('LIBRARY kernel32.dll', 'EXPORTS') + $k | Set-Content "$obj\k32.def" -Encoding ascii; & "$L\llvm-dlltool.exe" -m i386:x86-64 -d "$obj\k32.def" -l "$obj\k32.lib"
