@@ -5,7 +5,7 @@
 #include "rt.h"
 extern volatile s32 r_mouse[3], r_move[2]; extern volatile u8 r_keys[256]; extern volatile u64 r_keyt[256]; extern volatile u32 r_wheel_n, r_wheel_up; extern u32 g_frames; volatile u64 in_look_at; volatile float in_sens = 0.5f;
 int have(const char *n) { char b[400]; scopy(b, g_root, 300); scopy(b + slen(b), n, 60); return GetFileAttributesA(b) != 0xFFFFFFFF; }
-int in_playing(void) { return in_look_at && now_us() - in_look_at < 200000; }
+extern volatile int in_mpmenu; int in_playing(void) { return !in_mpmenu && in_look_at && now_us() - in_look_at < 200000; }
 typedef struct { u32 f, x, y, kind; } STEP; static STEP st[500]; static int nst = -1;
 static STEP *script(u32 kind, u32 from) {                     /* the next step of this kind that is active now */
     if (nst < 0) { nst = 0; char p[400]; static char b[12000]; u32 l = 0; scopy(p, g_root, 300); scopy(p + slen(p), "clicks.txt", 40); HANDLE h = CreateFileA(p, 0x80000000u, 3, 0, 3, 0, 0); if (h != (HANDLE)-1) { ReadFile(h, b, 11999, &l, 0); CloseHandle(h); }

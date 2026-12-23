@@ -451,3 +451,11 @@ New Game resets them at all).
 - Matchmaking: two players who searched at the same moment each made a room. worker.js /rooms?want=H tells the first to make it and the others to wait (byte 1 at the end); online.c asker looks again every 0.7 s, up to 6 times. Random waits were not enough.
 - Leaving the gamertag page said "PSN Sign-in Cancelled": those texts are ours now (keytext.h UI_DIALOUGE_NOTCONNECTED*).
 - Test aids (only with timelimit.txt): f8at.txt, wheelat.txt + "frame w 2" in clicks.txt, "-Name" in tagtest.txt. recomp\run2 and run3 hold junctions to real data: never rm -rf them.
+
+## Dec 22, after v0.2.0: three sensitivities, the online pause menu
+- Control Options lists Look, ADS and Scope Sensitivity, Invert X, Invert Y (tools\sensmenu.py makes the byte patches in kernel.c kpatch[]; six rows did not fit, so Look
+  Acceleration, sticks only, went). ADS = the menu's flipSticks row, Scope = flipTriggers, caught in hooks.c sens_cmd, saved in sens.txt ("ads scope", -1 = as Look).
+  Which one counts: sens_mode() (scope picture drawn / aiming / else). Log "[sens]". Leaving with Esc saves too (from the look step).
+- The online pause menu does not stop the match, so in_playing() stayed true: mouse caught, Backspace dead. hooks.c in_mpmenu (vtable 818118A8: +10 shown, +14 hidden).
+  Esc leaves the whole menu, Backspace goes back one page; both checked in a match of two copies, as were Control Options, Key Bindings and Graphics there.
+- Condition variables wake the longest waiter (kernel.c cond_*; oldcond.txt = old count).

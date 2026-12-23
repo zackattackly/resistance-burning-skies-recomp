@@ -869,7 +869,7 @@ static void binds_draw(s32 W, s32 H) {
     for (int col = 0; col < 2; col++) { s32 cx = col ? CX1 : CX0; if (gy >= RY && gy < RY + ROWS * RH && (gy - RY) % RH < 26) { s32 r = col * ROWS + (gy - RY) / RH; if (r < NR) { if (gx >= cx + B1 && gx < cx + B1 + BW) hr = r, hc = 0; else if (gx >= cx + B2 && gx < cx + B2 + BW) hr = r, hc = 1; } } }
     int back = ev[1] && !wait && gx >= 870 && gy < 70;      /* the game's back arrow */
     if (!wait && !just && !from_menu) { if (ev[0x70] && tab) tab = 0, ev[0x70] = 0; else if (ev[0x71] && !tab) tab = 1, ev[0x71] = 0; }      /* in play F1 / F2 switch pages */
-    if (!wait && !just && (ev[0x70] || ev[0x71] || ev[0x1B] || back)) { open = 0; in_binds_open = 0; in_binds_closed = now; if (from_menu) in_back_tap = now; lg("key binding page closed"); return; }
+    if (!wait && !just && (ev[0x70] || ev[0x71] || ev[0x1B] || ev[0x08] || back)) { open = 0; in_binds_open = 0; in_binds_closed = now; if (from_menu) in_back_tap = now; lg("key binding page closed"); return; }
     if (tab) { gs_v[GS_PERF] = perf_on > 0; gs_input(ev, gx, gy); }
     else if (wait) {
         if (waitup) { if (!r_keys[1] && !r_keys[2] && !r_keys[4]) waitup = 0; for (int q = 1; q <= 6; q++) ev[q] = 0; }

@@ -113,18 +113,32 @@ I(sceKernelLockLwMutex) { RET(lock_obj(c, ld_u32(A(0) + 16), O_LWMUTEX, (s32)A(1
 I(sceKernelTryLockLwMutex) { RET(lock_obj(c, ld_u32(A(0) + 16), O_LWMUTEX, (s32)A(1), 0, 1, A(0))); }
 I(sceKernelUnlockLwMutex2) { RET(unlock_obj(c, ld_u32(A(0) + 16), O_LWMUTEX, (s32)A(1), A(0))); }
 I(sceKernelCreateLwCond) { u32 w = A(0); lk(); OBJ *o = obj_new(O_LWCOND, A(1)); o->mutex = A(3); st_u32(w, o->uid); st_u32(w + 4, ld_u32(A(3) + 16)); ulk(); RET(0); }
-I(sceKernelDeleteLwCond) { lk(); OBJ *o = obj_get(ld_u32(A(0)), O_LWCOND); if (o) obj_free(o); ulk(); RET(o ? 0 : E_UID); }
+/* A signal belongs to the thread that has waited longest. Until Dec 22 any thread could take it (a count): one that signalled and then waited itself took its own
+   signal back, the other one slept on. oldcond.txt = that way. condtest.txt (test aid) = woken threads go on up to 2 ms late. Both read at the start. */
+typedef struct CW { struct CW *next; volatile int go; } CW;
+static int cond_old = -1, cond_slow; static u32 cond_n, cond_stolen;
+static void cond_late(void) { static volatile u32 r = 1; u32 x = r = r * 1664525u + 1013904223u; ulk(); Sleep((x >> 20) % 3); lk(); }
 static void cond_wait(CPU *c) {
+    int have(const char *); if (cond_old < 0) { cond_slow = have("condtest.txt"); cond_old = have("oldcond.txt"); }
     u64 dl = 0; u32 r = 0; lk(); OBJ *o = obj_get(ld_u32(A(0)), O_LWCOND), *m = o ? obj_get(ld_u32(o->mutex + 16), O_LWMUTEX) : 0;
     if (!m) { ulk(); RET(E_UID); }
     s32 n = m->count; u32 w = o->mutex, mu = m->uid; m->count = 0; m->owner = 0; st_u32(w, 0); st_u32(w + 8, 0); WakeAllConditionVariable(&m->cv);
-    o->waiters++; while (!o->signals) if (!obj_wait(c, o, "condition", A(1), &dl)) { r = E_TIMEOUT; break; }
-    if (!r) o->signals--; o->waiters--; if (o->signals > o->waiters) o->signals = o->waiters; ulk();
-    lock_obj(c, mu, O_LWMUTEX, n, 0, 0, w); RET(r);
+    cond_n++; if (o->signals && ++cond_stolen <= 12) lg("[cond] %s waits on %s while a woken thread has not gone on yet (%u of %u waits)%s", SELF->name, o->name, cond_stolen, cond_n, cond_old ? ": takes its signal" : "");
+    if (cond_old) {
+        o->waiters++; while (!o->signals) { if (!obj_wait(c, o, "condition", A(1), &dl)) { r = E_TIMEOUT; break; } if (cond_slow) cond_late(); }
+        if (!r) o->signals--; o->waiters--; if (o->signals > o->waiters) o->signals = o->waiters;
+    } else {
+        CW me = { 0, 0 }, **q = (CW **)&o->p; while (*q) q = &(*q)->next; *q = &me;
+        while (!me.go) { if (!obj_wait(c, o, "condition", A(1), &dl)) { r = E_TIMEOUT; break; } if (cond_slow) cond_late(); }
+        if (me.go == 1) o->signals--; else if (!me.go) { for (q = (CW **)&o->p; *q; q = &(*q)->next) if (*q == &me) { *q = me.next; break; } }
+    }
+    ulk(); lock_obj(c, mu, O_LWMUTEX, n, 0, 0, w); RET(r);
 }
+static void cond_free(OBJ *o) { for (CW *q = o->p, *x; q; q = x) { x = q->next; q->go = 2; } o->p = 0; obj_free(o); }      /* deleted while threads wait: they go on */
+I(sceKernelDeleteLwCond) { lk(); OBJ *o = obj_get(ld_u32(A(0)), O_LWCOND); if (o) cond_free(o); ulk(); RET(o ? 0 : E_UID); }
 I(sceKernelWaitLwCond) { cond_wait(c); }
 I(sceKernelWaitLwCondCB) { cond_wait(c); }
-static void cond_signal(CPU *c, int all) { lk(); OBJ *o = obj_get(ld_u32(A(0)), O_LWCOND); if (o) { o->signals = all ? o->waiters : o->signals < o->waiters ? o->signals + 1 : o->waiters; WakeAllConditionVariable(&o->cv); } ulk(); RET(o ? 0 : E_UID); }
+static void cond_signal(CPU *c, int all) { lk(); OBJ *o = obj_get(ld_u32(A(0)), O_LWCOND); if (o) { if (o->p) for (CW *q; (q = o->p) != 0; ) { o->p = q->next; o->signals++; q->go = 1; if (!all) break; } else if (o->waiters) o->signals = all ? o->waiters : o->signals < o->waiters ? o->signals + 1 : o->waiters; WakeAllConditionVariable(&o->cv); } ulk(); RET(o ? 0 : E_UID); }
 I(sceKernelSignalLwCond) { cond_signal(c, 0); }
 I(sceKernelSignalLwCondAll) { cond_signal(c, 1); }
 I(sceKernelCreateEventFlag) { lk(); OBJ *o = obj_new(O_EVF, A(0)); o->bits = A(2); ulk(); RET(o->uid); }
@@ -271,6 +285,27 @@ static const struct { const char *f; u32 at; u8 n; const char *was, *is; } kpatc
     { "menu_main.gfx", 0xC94D, 14, "d0668b012cf3072cf4074fa90702", "0202020202020202020202020202" },
     { "menu_main.gfx", 0xC9C6, 14, "d0668b012cf3072cf4074fa90702", "0202020202020202020202020202" },
     { "menu_pause_sp.gfx", 0x67D1, 13, "d0665a2cd4042cd5044fcd0402", "02020202020202020202020202" },
+    /* Look/Aim options: three sliders, Look / ADS / Scope Sensitivity (Dec 22, the user). Made by tools\sensmenu.py, explained there; hooks.c sens_* fills and reads them. The last line: two more locals */
+    { "menu_main.gfx", 0x9492, 5, "4500004300", "4500004a00" },
+    { "menu_main.gfx", 0xB583, 8, "d05d434a43006845", "d05d4a4a4a006845" },
+    { "menu_main.gfx", 0x949C, 5, "4700004300", "4700004a00" },
+    { "menu_main.gfx", 0xB58B, 8, "d05d434a43006847", "d05d4a4a4a006847" },
+    { "menu_main.gfx", 0xB6F4, 126, "d066452ce40661b901d0664566b80124002cde0661d406d0664566bb0124002c5761d406d0664566b80124012cdf0661d406d0664566bb0124012c5761d406d066472ce50661b901d0664766b80124002cde0661d406d0664766bb0124002c5961d406d0664766b80124012cdf0661d406d0664766bb0124012c5961d406", "d066452ce40661b901d066452ce40661bd01d066472ce50661b901d066472ce50661bd01020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202" },
+    { "menu_main.gfx", 0xD0C1, 83, "d0668b01d166c40761a707d0668b01d0668c0166c50766cc074fc70701d0668b01d0668c0166c50766cd074fcb0701d0668b01d0668c0166c50766ce074fcb0701d0668b01d0668c0166c50766cf074fcb0701", "d0668b012ad7d166c40761a707d0668c0166c507d6d3d266cc074fc70701d3d26680084fc70701d3d26681084fc70701d3d266ce074fcb0701d3d266cf074fcb07010202020202020202020202020202020202" },
+    { "menu_main.gfx", 0xDA2F, 83, "d0668b01d166c40761a707d0668b01d0668c0166c50766cc074fc70701d0668b01d0668c0166c50766cd074fcb0701d0668b01d0668c0166c50766ce074fcb0701d0668b01d0668c0166c50766cf074fcb0701", "d0668b012ad7d166c40761a707d0668c0166c507d6d3d266cc074fc70701d3d26680084fc70701d3d26681084fc70701d3d266ce074fcb0701d3d266cf074fcb07010202020202020202020202020202020202" },
+    { "menu_pause_sp.gfx", 0x4D9B, 5, "3e00003c00", "3e00004300" },
+    { "menu_pause_sp.gfx", 0x623F, 8, "d05d3c4a3c00683e", "d05d434a4300683e" },
+    { "menu_pause_sp.gfx", 0x4DA5, 5, "4000003c00", "4000004300" },
+    { "menu_pause_sp.gfx", 0x6247, 8, "d05d3c4a3c006840", "d05d434a43006840" },
+    { "menu_pause_sp.gfx", 0x6392, 116, "d0663e2cc4046161d0663e666324002cbe0461a304d0663e666524002c5261a304d0663e666324012cbf0461a304d0663e666524012c5261a304d066402cc5046161d06640666324002cbe0461a304d06640666524002c5461a304d06640666324012cbf0461a304d06640666524012c5461a304", "d0663e2cc4046161d0663e2cc4046162d066402cc5046161d066402cc5046162020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202" },
+    { "menu_pause_sp.gfx", 0x6D4A, 74, "d0665ad166e20461c904d0665ad0665b66e30466ea044fe50401d0665ad0665b66e30466eb044fe90401d0665ad0665b66e30466ec044fe90401d0665ad0665b66e30466ed044fe90401", "d0665a2ad7d166e20461c904d0665b66e304d6d3d266ea044fe50401d3d266ee044fe50401d3d266ef044fe50401d3d266ec044fe90401d3d266ed044fe9040102020202020202020202" },
+    { "menu_pause_mp.gfx", 0x45AA, 5, "2500002300", "2500002a00" },
+    { "menu_pause_mp.gfx", 0x565A, 8, "d05d234a23006825", "d05d2a4a2a006825" },
+    { "menu_pause_mp.gfx", 0x45B4, 5, "2700002300", "2700002a00" },
+    { "menu_pause_mp.gfx", 0x5662, 8, "d05d234a23006827", "d05d2a4a2a006827" },
+    { "menu_pause_mp.gfx", 0x57AD, 116, "d066252c89046151d06625665324002c8304618404d06625665524002c34618404d06625665324012c8404618404d06625665524012c34618404d066272c8a046151d06627665324002c8304618404d06627665524002c36618404d06627665324012c8404618404d06627665524012c36618404", "d066252c89046151d066252c89046152d066272c8a046151d066272c8a046152020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202" },
+    { "menu_pause_mp.gfx", 0x5FAA, 74, "d06644d166c60461c204d06644d0664366c70466cb044fc90401d06644d0664366c70466cc044fcd0401d06644d0664366c70466ce044fcd0401d06644d0664366c70466cf044fcd0401", "d066442ad7d166c60461c204d0664366c704d6d3d266cb044fc90401d3d266d0044fc90401d3d266d1044fc90401d3d266ce044fcd0401d3d266cf044fcd040102020202020202020202" },
+    { "menu_pause_mp.gfx", 0x5D8D, 3, "1c0402", "1c0404" },
     /* the Key Bindings page (was Flip Control Options): its two addToggle calls are gone, so the game shows the page empty and render.c fills it. In their
        place, and in place of the controls popup's registration (Popup_Controls, a picture of the Vita), a second empty page like it is made under the name
        "Popup_Controls" (header UI_LABEL_VIEWCONTROLS = "Graphics"): the View Controls entry, renamed Graphics, opens it and render.c draws the graphics page on it. */

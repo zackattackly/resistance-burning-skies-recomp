@@ -15,6 +15,44 @@ HOOK(810E02F6) {
     if (ld_u32(m + 12) < ld_u32(m + 8)) { lg("movie skipped at picture %u of %u", ld_u32(m + 12), ld_u32(m + 8)); st_u32(m + 12, ld_u32(m + 8)); } held = 1;
 }
 
+/* Three sensitivities (Dec 22, the user): Look = the game's own (profile +330, 0 to 1), ADS (aiming) and Scope (while the game draws a gun's scope over the picture, 8102E67E) are ours, kept in
+   sens.txt as 0 to 100; until they are set they follow Look, which is how it was before. The sliders are Options.flipSticks / flipTriggers (kernel.c kpatch, tools\sensmenu.py): the game fills its
+   options in 81020F62 (r0 +4 the movie, r1 the path) and ours are filled just before, by the same calls; a moved slider sends fscommand(its label's name, value), see 811E486E.
+   Mouse: sens_now in the hook below. Controller: the look code 8118B0E8 reads the profile's value at its start, so ours stands there until 8118AF3E, which it calls. */
+int have(const char *n); int in_aiming(void); volatile u64 in_scope_at; static int sens_v[2] = { -1, -1 }, sens_dirty, sens_ok; static u32 sens_at; static u32 sens_was;
+static const char *sens_path(char *p) { scopy(p, g_root, 300); scopy(p + slen(p), "sens.txt", 40); return p; }
+static void sens_load(void) { if (sens_ok) return; sens_ok = 1; char p[400], b[64] = { 0 }; u32 n = 0; HANDLE h = CreateFileA(sens_path(p), 0x80000000u, 3, 0, 3, 0, 0); if (h == (HANDLE)-1) return; ReadFile(h, b, 60, &n, 0); CloseHandle(h);
+    int i = 0; for (char *q = b; *q && i < 2;) { if (*q >= '0' && *q <= '9') { int v = 0; while (*q >= '0' && *q <= '9' && v < 1000) v = v * 10 + *q++ - '0'; sens_v[i++] = v > 100 ? 100 : v; } else if (*q == '-') { i++; q++; while (*q >= '0' && *q <= '9') q++; } else q++; } lg("[sens] ads %d, scope %d (-1 = as Look)", sens_v[0], sens_v[1]); }
+volatile int in_mpmenu; static void sens_save(void) { if (!sens_dirty) return; sens_dirty = 0; char p[400], b[64]; int n = 0; for (int i = 0; i < 2; i++) { int v = sens_v[i]; if (v < 0) { b[n++] = '-'; b[n++] = '1'; } else { if (v > 99) b[n++] = (char)('0' + v / 100); if (v > 9) b[n++] = (char)('0' + v / 10 % 10); b[n++] = (char)('0' + v % 10); } b[n++] = i ? '\n' : ' '; }
+    u32 w; HANDLE h = CreateFileA(sens_path(p), 0x40000000u, 0, 0, 2, 0x80, 0); if (h != (HANDLE)-1) { WriteFile(h, b, n, &w, 0); CloseHandle(h); } lg("[sens] saved: ads %d, scope %d", sens_v[0], sens_v[1]); }
+static int sens_mode(void) { return now_us() - in_scope_at < 150000 ? 2 : in_aiming() ? 1 : 0; }
+static float sens_now(int m, float look) { sens_load(); return m && sens_v[m - 1] >= 0 ? sens_v[m - 1] * 0.01f : look; }
+static void sens_back(void) { if (sens_at) { st_u32(sens_at, sens_was); sens_at = 0; } }
+static int sens_cmd(const char *k, const char *a) {      /* a slider of ours was moved */
+    static const char *const nm[2] = { "UI_LABEL_FLIPANALOGSTICKS", "UI_LABEL_FLIPTRIGGERS" };
+    for (int i = 0; i < 2; i++) { u32 j = 0; while (nm[i][j] && nm[i][j] == k[j]) j++; if (nm[i][j] || k[j]) continue; int v = 0; while (*a >= '0' && *a <= '9' && v < 1000) v = v * 10 + *a++ - '0'; sens_load(); sens_v[i] = v > 100 ? 100 : v; sens_dirty = 1; return 1; }
+    sens_save(); return 0;
+}
+HOOK(8102E67E) { static u32 last; if (c->v.f[0] < 0.3f) return; if (last != c->r[2]) { last = c->r[2]; static int n; if (n < 30) n++, lg("[sens] scope picture %x", c->r[2]); } in_scope_at = now_us(); }
+static void sens_look(CPU *c) {
+    sens_back(); int m = sens_mode(); { static int was = -1, n; if (m != was && n < 60) n++, lg("[sens] %s", m == 2 ? "scope" : m ? "aiming" : "look"); was = m; } if (!m) return; CPU k = *c; guest_call(c, 0x8115E0A1); c->r[1] = 0; guest_call(c, 0x8115E125); u32 pr = c->r[0]; *c = k; if (!gmem_ok(pr, 0x340)) return;
+    u32 w = ld_u32(pr + 0x330); float f; memcpy(&f, &w, 4); float e = sens_now(m, f); if (e != f) { sens_at = pr + 0x330; sens_was = w; memcpy(&w, &e, 4); st_u32(sens_at, w); }
+}
+HOOK(81020F62) {
+    u32 mv = ld_u32(c->r[0] + 4); if (!mv) return; sens_load(); sens_back(); const char *path = STR(c->r[1]); u32 pl = slen(path); if (pl > 150) return; CPU k = *c;
+    guest_call(c, 0x8115E0A1); c->r[1] = 0; guest_call(c, 0x8115E125); u32 pr = c->r[0]; *c = k; float look = 0.5f; if (gmem_ok(pr, 0x340)) { u32 w = ld_u32(pr + 0x330); memcpy(&look, &w, 4); }
+    static const char *const nm[2] = { ".flipSticks", ".flipTriggers" };
+    for (int i = 0; i < 2; i++) {
+        u32 sp = (k.r[13] - 0x400) & ~15u, val = sp + 0x40, num = sp + 0x50, str = sp + 0x80; memset(G(sp), 0, 0x200); scopy(G(str), path, 160); scopy((char *)G(str) + pl, nm[i], 20);
+        *c = k; c->r[13] = sp; c->r[0] = mv; c->r[1] = val; c->r[2] = str; guest_call(c, 0x81320F35); u32 t = ld_u32(val + 4), ob = ld_u32(val); u32 tt = t & 0x8F;
+        if (tt >= 8 && tt <= 10 && ob) { double d = sens_v[i] >= 0 ? sens_v[i] : 100.0 * look; u64 q; memcpy(&q, &d, 8); st_u32(num, 0); st_u32(num + 4, 5); st_u32(num + 8, (u32)q); st_u32(num + 12, (u32)(q >> 32));
+            c->r[13] = sp; st_u32(sp, tt == 10); c->r[0] = ob; c->r[1] = ld_u32(val + 8); c->r[2] = 0x81775AC4; c->r[3] = num; guest_call(c, ld_u32(ld_u32(ob) + 0x18)); static int n; if (n < 12) n++, lg("[sens] slider%s = %d (%u)", nm[i], (int)d, c->r[0]); }
+        else { static int n; if (n < 12) n++, lg("[sens] %s: not found (type %x)", (char *)G(str), t); }
+        if (t & 0x40 && ob) { c->r[13] = sp; c->r[0] = ob; c->r[1] = val; c->r[2] = ld_u32(val + 8); guest_call(c, ld_u32(ld_u32(ob) + 0xC)); }
+    }
+    *c = k;
+}
+
 /* Mouse look. The look object (r0) holds the view's pitch (+8) and heading (+10) in degrees; the game has just added the stick's speed x time and now
    makes the view from them. The game's own LOOK SENSITIVITY (profile +330, 0 to 1) and INVERT settings (+324: 1 up/down, 2 left/right) count for the mouse too. */
 extern volatile u64 in_look_at; void in_mouse(float *x, float *y); int in_aiming(void);
@@ -31,14 +69,14 @@ HOOK(8111FD36) {
     lg("start switches: '%s' instead of '%s'", b, (char *)G(c->r[0])); memcpy(G(c->r[0]), b, l + 1);
 }
 HOOK(8118AF3E) {
-    u32 o = c->r[0]; float x, y; if (!in_look_at) lg("the player can look around"); int first = now_us() - in_look_at > 200000; in_look_at = now_us(); in_mouse(&x, &y);
+    if (sens_dirty && !in_mpmenu) sens_save();      /* the menu was left with Esc */ sens_back(); u32 o = c->r[0]; float x, y; if (!in_look_at) lg("the player can look around"); int first = now_us() - in_look_at > 200000; in_look_at = now_us(); in_mouse(&x, &y);
     { static float lp, lh; static u32 n, ch, fl, nl; static float ld; static u64 t0; extern volatile int r_caught; float p = flt(o + 8), hd = flt(o + 16), d = (p - lp) + (hd - lh); n++;      /* (Dec 20) the shake: does the view turn without mouse input? */
       { static u64 lt; static u32 sh[5]; u64 t = now_us(); if (lt) { u64 dd = t - lt; sh[dd < 12000 ? 0 : dd < 15000 ? 1 : dd < 19000 ? 2 : dd < 30000 ? 3 : 4]++; } lt = t; if (n == 1) memset(sh, 0, sizeof sh); if (now_us() - t0 > 4990000 && t0) lg("[steps] game steps: gaps under 12 ms %u, 12-15 %u, 15-19 %u, 19-30 %u, over 30 %u", sh[0], sh[1], sh[2], sh[3], sh[4]); }
       if (x == 0 && y == 0 && (p != lp || hd != lh)) { ch++; if ((d > 0 && ld < 0) || (d < 0 && ld > 0)) fl++; ld = d; } lp = p; lh = hd;
       if (!t0) t0 = now_us(); if (now_us() - t0 > 5000000) { if (nl < 300) { nl++; lg("[view] last 5 s (mouse %s): %u steps, %u turned without mouse input, %u back-and-forth", r_caught ? "captured" : "free", n, ch, fl); } t0 = now_us(); n = ch = fl = 0; } }
     if (have("looklog.txt")) { static u64 l; if (now_us() - l > 300000) l = now_us(), lg("pitch %f, heading %f", flt(o + 8), flt(o + 16)); } if (first || (x == 0 && y == 0)) return;
     CPU k = *c; guest_call(c, 0x8115E0A1); c->r[1] = 0; guest_call(c, 0x8115E125); u32 pr = c->r[0]; *c = k;
-    float s = 0.5f; u32 fl = 0; if (gmem_ok(pr, 0x340)) { s = flt(pr + 0x330); fl = ld_u32(pr + 0x324); } s = 0.05f * (0.25f + 1.5f * s) * (in_aiming() ? 0.6f : 1); static u32 n; if (n < 10) n++, lg("look: mouse %f %f, sensitivity %f, flags %x, pitch %f, heading %f", x, y, s, fl, flt(o + 8), flt(o + 16));
+    float s = 0.5f; u32 fl = 0; if (gmem_ok(pr, 0x340)) { s = flt(pr + 0x330); fl = ld_u32(pr + 0x324); } int sm = sens_mode(); s = 0.05f * (0.25f + 1.5f * sens_now(sm, s)) * (sm ? 0.6f : 1); { static int was = -1, k; if (sm != was && k < 40) k++, lg("[sens] mouse %s: %f degrees a count", sm == 2 ? "scope" : sm ? "ads" : "look", s); was = sm; } static u32 n; if (n < 10) n++, lg("look: mouse %f %f, sensitivity %f, flags %x, pitch %f, heading %f", x, y, s, fl, flt(o + 8), flt(o + 16));
     float q = flt(o + 8) - y * s * (fl & 1 ? -1 : 1), lo = -80, hi = 80; put(o + 8, q < lo ? lo : q > hi ? hi : q); put(o + 16, flt(o + 16) - x * s * (fl & 2 ? -1 : 1));
 }
 
@@ -263,7 +301,7 @@ void no_slowmo(void) { ng_tick();          /* every picture (gxm.c), the look st
       if (caps == 0 && g_aim_snd && tn - on_at > 700000) { caps = 1; g_cap_req = 0; caps = 1; } if (0) { caps = 1; g_cap_req = 1; lg("[slowmo] a frame while the second fire aims:"); }
       if (0 && caps == 1 && !g_aim_snd && off_at && tn - off_at > 2000000) { caps = 2; g_cap_req = 1; lg("[slowmo] a frame 2 s after the aim:"); }}
 }
-HOOK(8118B0E8) { g1_tick(c); g_lsteps++; snapdiff(); cam_survey(c->r[0]); { static int on = -1; if (on < 0) on = have("watch100.txt"); extern u32 g_frames; static int done; if (on && !done && g_frames >= 5000) { done = 1; void watch_writes(u32, u32, int);
+HOOK(8118B0E8) { sens_look(c); g1_tick(c); g_lsteps++; snapdiff(); cam_survey(c->r[0]); { static int on = -1; if (on < 0) on = have("watch100.txt"); extern u32 g_frames; static int done; if (on && !done && g_frames >= 5000) { done = 1; void watch_writes(u32, u32, int);
         u32 pl = ld_u32(0x81F365E8 + 0x3C + 0x88 * ld_u32(0x81F365E8 + 0x48C) + 8); watch_writes(pl + 0x328, pl + 0x878, 30); } }
     { static int on = -1; if (on < 0) on = have("hold100.txt"); static float keep; if (on) { if (g_still > 3) { if (g_still == 4) keep = flt(c->r[0] + 0x100); put(c->r[0] + 0x100, keep); } } } pos_survey(); { static int on = -1; if (on < 0) on = have("pitchlog.txt"); static u32 n; extern u32 g_frames; if (on && g_frames > 4560 && n < 600) { n++; lg("[pitch] %u  pitch %.5f  heading %.5f", g_frames, flt(c->r[0] + 8), flt(c->r[0] + 16)); } } { static u64 t0; static u32 n; u64 now = now_us(); n++; if (!t0) t0 = now; if (now - t0 > 5000000) { lg("[look] %u look steps per second", (u32)(n * 1000000ull / (now - t0))); n = 0; t0 = now; } } axe_now(c); static u64 l; static int on = -1; if (on < 0) on = have("looklog.txt"); if (!on || now_us() - l < 300000) return; l = now_us(); u32 s = c->r[13], o = c->r[0]; float a, b; memcpy(&a, &c->r[2], 4); memcpy(&b, &c->r[3], 4); lg("look step: stick %f %f, then %f %f, object +78 %f +7C %f +20 %f +24 %f, from %x", a, b, flt(s), flt(s + 4), flt(o + 0x78), flt(o + 0x7C), flt(o + 0x20), flt(o + 0x24), c->r[14]); }
 /* Starting weapons of a mission (810a7646): r0 = the loadout table (+0x530, entries of 0x38 bytes: mission, checkpoint, share of the ammunition for each of 12 weapons; count +0xD10).
@@ -399,7 +437,13 @@ void ng_tick(void) {
     u32 so = ld_u32(0x8186267C); if (!so || !gmem_ok(so + 0x34 + 6 * 40, 16)) return; u32 a = so + 0x34 + 6 * 40 + 8; s32 v = (s32)ld_u32(a);
     if (v < 99) { static int nl; if (nl < 10) nl++, lg("[ngplus] Grey Tech %d -> 99", v); st_u32(a, 99); }
 }
-HOOK(811E486E) { const char *k = STR(c->r[1]), *a = c->r[2] ? STR(c->r[2]) : ""; if (k[0] == 'l' && k[1] == 'a' && k[2] == 'l' && k[3] == 'a' && k[4] == '(' && !k[5]) { lg("[menu] chosen %s", a);
+/* The online match's pause menu (cFrontEndPauseMenuMP, vtable 818118A8; +10 shown, +14 hidden, +C unloaded). The match goes on behind it, so the look step
+   still runs and the loader took it for play: the mouse stayed caught, Backspace did nothing. in_playing (input.c) is false while it is shown. */
+static void mpm(int on) { if (in_mpmenu != on) lg("[mpmenu] %s", on ? "shown" : "hidden"); in_mpmenu = on; }
+HOOK(81024802) { mpm(0); }
+HOOK(81024A68) { mpm(1); }
+HOOK(81024C7A) { mpm(0); }
+HOOK(811E486E) { const char *k = STR(c->r[1]), *a = c->r[2] ? STR(c->r[2]) : ""; if (sens_cmd(k, a)) return; if (k[0] == 'l' && k[1] == 'a' && k[2] == 'l' && k[3] == 'a' && k[4] == '(' && !k[5]) { lg("[menu] chosen %s", a);
     const char *w = "List_Flip"; u32 i = 0; while (w[i] && a[i] == w[i]) i++; { const char *g = "Popup_Controls"; u32 j = 0; while (g[j] && a[j] == g[j]) j++; if (!g[j] && !a[j]) in_gfx_req = 1; } if (!w[i] && !a[i]) in_binds_req = 1; } }
 HOOK(8108B9CA) { u32 o = ld_u32(c->r[0] + 0x14); if (!o || !gmem_ok(o + 0x334, 4) || !(ld_u32(o + 0x334) & 0x20)) return; u64 n = now_us(); if (n - in_drone_at > 1000000) lg("[drone] in flight (component %x)", c->r[0]); in_drone_at = n; }
 
@@ -423,6 +467,21 @@ HOOK(831066B0) { st_note(7, c); }
 HOOK(83103E28) { st_note(8, c); }
 HOOK(8112D9F2) { st_note(9, c); }
 HOOK(81130342) { st_note(10, c); }
+/* Stuck loads (Dec 22): seen twice in ~60 test starts (once at the menu, once loading a mission): the main thread waits in 8112B654 (all resources ready?) for ever while
+   every reading thread is idle. Ruled out by measurement: stolen condition signals (0) and an overflow of the ring of finished reads (at most 4 wait). After 8 s in one
+   such wait "[stuck]" lists what is not ready: the counts per kind (81F1EBEC), the lists (81F1E680, next at +48) and the reads still out. */
+static u64 sk_t0; static int sk_said;
+HOOK(8112FD2A) { sk_t0 = c->r[0] ? 0 : now_us(); }
+HOOK(8112FAAE) {
+    if (!sk_t0 || sk_said >= 3 || now_us() - sk_t0 < 8000000ull * (sk_said + 1)) return; sk_said++; u32 rq = ld_u32(0x81861104u);
+    lg("[stuck] a load waits for %u s; reads out %u, finished ring %u/%u, ready ring %u/%u, lists %x %x %x %x", (u32)((now_us() - sk_t0) / 1000000), rq ? ld_u32(rq + 4) : 0, ld_u32(0x81F1F390u), ld_u32(0x81F1F394u), ld_u32(0x81EFE674u), ld_u32(0x81EFE678u),
+       ld_u32(0x81D7E65Cu), ld_u32(0x81E3E668u), ld_u32(0x8197E62Cu), ld_u32(0x81F1F2F4u));
+    for (u32 a = 0x81F1EBECu; a < 0x81F1EE10u; a += 32) { u32 any = 0; for (u32 i = 0; i < 8; i++) any |= ld_u32(a + i * 4); if (any) lg("[stuck] count %x: %x %x %x %x %x %x %x %x", a, ld_u32(a), ld_u32(a + 4), ld_u32(a + 8), ld_u32(a + 12), ld_u32(a + 16), ld_u32(a + 20), ld_u32(a + 24), ld_u32(a + 28)); }
+    for (u32 a = 0x81F1E680u; a < 0x81F1EBECu; a += 4) { u32 h = ld_u32(a); if (!h || !gmem_ok(h, 0x50) || h & 3) continue; u32 n = 0;
+        for (u32 o = h; o && gmem_ok(o, 0x50) && n < 300; o = ld_u32(o + 0x48)) if (n++ < 6) { u32 q = ld_u32(o); lg("[stuck] list %x: %x = %x %x %x %x %x %x %x %x, 30: %x %x %x %x %x %x", a, o, q, ld_u32(o + 4), ld_u32(o + 8), ld_u32(o + 12), ld_u32(o + 16), ld_u32(o + 20), ld_u32(o + 24), ld_u32(o + 28), ld_u32(o + 0x30), ld_u32(o + 0x34), ld_u32(o + 0x38), ld_u32(o + 0x3C), ld_u32(o + 0x40), ld_u32(o + 0x44));
+            if (q && gmem_ok(q, 0x60)) lg("[stuck]   its resource: %x %x kind %x %x %x %x %x flags %x %x %x %x %x", ld_u32(q), ld_u32(q + 4), ld_u32(q + 8), ld_u32(q + 12), ld_u32(q + 16), ld_u32(q + 20), ld_u32(q + 24), ld_u32(q + 28), ld_u32(q + 32), ld_u32(q + 0x50), ld_u32(q + 0x54), ld_u32(q + 0x58)); }
+        if (n > 1) lg("[stuck] list %x holds %u", a, n); }
+}
 HOOK(8112D88E) { st_note(11, c); }
 
 /* Unlimited health (Dec 20, user asked): the player's health is set only through f_8114CDFE (r0 = actor, s0 = new value, clamped to 0..max, kept at +5D0;
