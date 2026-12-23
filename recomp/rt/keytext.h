@@ -10,6 +10,7 @@ static const char *const kt_full[][2] = {
     { "UI_LABEL_VIEWEULA", "New Game +" },
     { "UI_DIALOG_TRIAL_MODE", "New Game +" },      /* the message before New Game + (kernel.c ngpatch; the demo's texts, else unused) */
     { "UI_DIALOG_TRIAL_MODE_BD", "This is meant for players familiar with the game's mechanics and story. You will still need to assign Grey Tech weapon upgrades on your first run." },
+    { "UI_DIALOUGE_NOTCONNECTED", "Unable to connect to the online server." }, { "UI_DIALOUGE_NOTCONNECTED1", "Connection Failed" }, { "UI_DIALOUGE_NOTCONNECTED1_BODY", "The online server did not answer. Check your internet connection and try again." }, { "UI_DIALOUGE_NOTCONNECTED2", "No Gamertag" }, { "UI_DIALOUGE_NOTCONNECTED2_BODY", "You need a gamertag to play online. Choose Multiplayer again to make one." }, { "UI_DIALOUGE_NOTCONNECTED3", "Connection Stopped" }, { "UI_DIALOUGE_NOTCONNECTED3_BODY", "You were not connected to the online server. Choose Multiplayer to try again." }, { "UI_DIALOUGE_NOTCONNECTED8", "Connection Lost" }, { "UI_DIALOUGE_NOTCONNECTED8_BODY", "The connection to the online server was lost." }, 
     { "UI_LABEL_LEADERBAORDS", "Change Gamertag" },      /* kernel.c, hooks.c: gamertag.h */
     { "UI_LABEL_NEWGAMEPLUS", "New Game" },      /* the Single Player page's New Game (kernel.c lists B, C, D; hooks.c ng_reset) */
     { "UI_DIALOUGE_NEWGAMEPLUS", "Start a New Game?" },

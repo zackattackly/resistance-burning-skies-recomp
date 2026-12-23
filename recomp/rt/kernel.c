@@ -225,12 +225,13 @@ int hostpath(const char *g, char *d) {
     while (n && d[n - 1] == '\\') n--; d[n] = 0; kt_redirect(d); return 1;
 }
 static u32 ioerr(void) { u32 e = GetLastError(); return e == 2 || e == 3 ? 0x80010002 : e == 5 ? 0x8001000D : e == 183 || e == 80 ? 0x80010011 : 0x80010005; }
+static void hud_seen(const char *s, u32 k){ extern volatile int in_mp; const char *f = s + k; while (f > s && f[-1] != '/') f--; static const char *const nm[3] = { "hud_mp.gfx", "hud_sp.gfx", "menu_main.gfx" }; for (int q = 0; q < 3; q++) { u32 j = 0; for (; nm[q][j]; j++) { char c = f[j]; if (c >= 'A' && c <= 'Z') c += 32; if (c != nm[q][j]) break; } if (!nm[q][j] && !f[j]) { if (in_mp != !q) lg("[hud] %s: the %s HUD is the live one", nm[q], q ? "campaign's" : "online"); in_mp = !q; } } }      /* Dec 22: which of the two HUD objects is in use (hooks.c in_hud_now) */
 I(sceIoOpen) {
     char b[320]; u32 f = A(1);
     if (!memcmp(STR(A(0)), "tty", 3)) { lk(); OBJ *o = obj_new(O_FILE, A(0)); ulk(); RET(o->uid); }          /* the console: no handle */
     if (!hostpath(STR(A(0)), b)) RET(0x80010002);
     u32 acc = (f & 1 ? 0x80000000u : 0) | (f & 2 ? 0x40000000u : 0), cr = f & 0x200 ? (f & 0x800 ? 1 : f & 0x400 ? 2 : 4) : f & 0x400 ? 5 : 3;
-    HANDLE h = CreateFileA(b, acc, 3, 0, cr, 0x80, 0); u32 e = h == (HANDLE)-1 ? ioerr() : 0; lg("open %s (%x) -> %s", STR(A(0)), f, e ? "not found" : "ok"); if (e) RET(e);
+    HANDLE h = CreateFileA(b, acc, 3, 0, cr, 0x80, 0); u32 e = h == (HANDLE)-1 ? ioerr() : 0; lg("open %s (%x) -> %s", STR(A(0)), f, e ? "not found" : "ok"); if (e) RET(e); { const char *q = STR(A(0)); hud_seen(q, slen(q)); }
     if (f & 0x100) SetFilePointerEx(h, 0, 0, 2);
     lk(); OBJ *o = obj_new(O_FILE, 0); o->h = h; scopy(o->path, b, 300); ulk(); RET(o->uid);
 }

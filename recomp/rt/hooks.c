@@ -43,7 +43,9 @@ HOOK(8118AF3E) {
 }
 
 /* The HUD object: its widgets lie at fixed offsets in it (constructor 810104E8, touch test 81013DB4) */
-static u32 huds[4], nhud; u32 in_hud_now(void) { for (u32 i = 0; i < nhud; i++) if (gmem_ok(huds[i], 0x100) && ld_u32(huds[i]) == 0x8181158C) return huds[i]; return 0; }      /* the single-player one, by its class; the other is for online play */
+/* There are two, the campaign's (class 8181158C) and the one for online play, made from the same base (810104E8): widgets below +BBFD0 lie at the same place in both.
+   The live one goes by the HUD file loaded last (kernel.c, in_mp). Dec 22: always taking the campaign's left the grenade keys dead online. */
+volatile int in_mp; static u32 huds[4], nhud; u32 in_hud_now(void) { for (u32 i = 0; i < nhud; i++) if (gmem_ok(huds[i], 0x100) && (ld_u32(huds[i]) == 0x8181158C) == !in_mp) return huds[i]; return 0; }
 HOOK(810104E8) { if (nhud < 4) huds[nhud++] = c->r[0]; }
 /* Second fire by sliding the thumb (the other weapons only want a touch that is held): which way the gun in the hands wants it now. 1 down, 2 up, 3 two fingers apart (the Auger's shield). Asked every step while that gun is held. */
 volatile u32 in_drag; volatile u64 in_drag_at; static void drag(u32 w, u32 way, u32 len, u32 need) { static u32 last; in_drag = way; in_drag_at = now_us(); if (last != w + way) { last = w + way; lg("this gun's second fire: slide %s, length %f, at least %f of it", way == 3 ? "two fingers apart" : way == 1 ? "down" : "up", flt(len), flt(need)); } }
@@ -69,8 +71,8 @@ static int next_gun(CPU *c, int dir) {      /* dir 1 = next, -1 = previous */
 }
 static void axe_now(CPU *c) {
     extern u32 g_frames; static int test = -1; if (test < 0) test = have("axetest.txt"); { extern volatile u32 g_halves; static int done; if (test && !done && g_halves / 2 >= 2300) { done = 1; in_axe_req = have("nexttest.txt") ? 2 : 1; } }      /* test aid: the axe at script frame 2300 */
-    if (!in_axe_req) return; int req = in_axe_req; in_axe_req = 0; if (!g_hudfs) { lg("[axe] no HUD handler seen yet"); return; }
-    if (req >= 2) { int w = next_gun(c, req == 2 ? 1 : -1); if (w < 0) return; g_force_w = (u32)w; } else g_force_w = 1;      /* 1 axe, 2 next gun, 3 previous gun */
+    if (!in_axe_req) return; int req = in_axe_req; in_axe_req = 0; if (req == 1 && in_mp) { lg("[axe] no axe in online matches: key ignored"); return; }      /* it left the hands empty */ if (!g_hudfs) { lg("[axe] no HUD handler seen yet"); return; }
+    if (req >= 2) { int w = next_gun(c, req == 2 ? 1 : -1); if (w < 0) return; g_force_w = (u32)w; lg("[wheel] HUD handler %x, live HUD %x", g_hudfs, in_hud_now()); } else g_force_w = 1;      /* 1 axe, 2 next gun, 3 previous gun */
     u32 sel = g_hudfs + 0xA08E4 + 0x668, was = ld_u32(sel); st_u32(sel, 5);      /* the wheel's choice: slot key 5 = weapon 1 (table 8185D0DC: weapon, key) */
     CPU k = *c; c->r[0] = g_hudfs; c->r[1] = 0x81774BD8; c->r[2] = 0; g_axe_force = 1; guest_call(c, 0x81011448); int ok = g_axe_force == 2; g_axe_force = 0; *c = k; st_u32(sel, was);
     if (!ok) lg("[axe] the wheel had no choice, nothing equipped");

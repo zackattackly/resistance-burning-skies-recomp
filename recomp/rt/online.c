@@ -111,16 +111,20 @@ static void take_attr(u32 ints, u32 n, u32 bins, u32 nb) {      /* the game's at
 
 /* ---- the list of rooms */
 typedef struct { u64 id; u32 max, cur, flag, n; char owner[17]; struct { u32 id, num; } a[16]; u32 nb; u8 b[256]; } RM; static RM rl[200]; static u32 nrl; static SRW rll;
-static int fetch_rooms(void) { static u8 *b; if (!b) b = VirtualAlloc(0, 1 << 17, 0x3000, 4); u32 n = b ? get("/rooms", b, 1 << 17) : 0, at = 2, c; if (n < 2) return 0; c = (u32)b[0] | b[1] << 8; nrl = 0;
+static u32 rl_wait; static int fetch_rooms(u32 want) { static u8 *b; if (!b) b = VirtualAlloc(0, 1 << 17, 0x3000, 4); char wh[40] = "/rooms"; if (want) { scopy(wh + 6, "?want=", 8); for (int i = 0; i < 8; i++) wh[12 + i] = "0123456789abcdef"[want >> 28 - 4 * i & 15]; wh[20] = 0; } u32 n = b ? get(wh, b, 1 << 17) : 0, at = 2, c; if (n < 2) return 0; c = (u32)b[0] | b[1] << 8; nrl = 0;
     for (u32 i = 0; i < c && nrl < 200 && at + 33 <= n; i++) { RM *r = rl + nrl; memset(r, 0, sizeof *r); memcpy(&r->id, b + at, 8); r->max = b[at + 8]; r->cur = b[at + 9]; memcpy(&r->flag, b + at + 10, 4); memcpy(r->owner, b + at + 14, 16); u32 k = b[at + 30]; at += 31; if (at + 6 * k + 2 > n) break;
-        for (u32 j = 0; j < k; j++, at += 6) if (j < 16) { r->a[j].id = (u32)b[at] | b[at + 1] << 8; memcpy(&r->a[j].num, b + at + 2, 4); r->n = j + 1; } r->nb = (u32)b[at] | b[at + 1] << 8; at += 2; if (r->nb > 256 || at + r->nb > n) break; memcpy(r->b, b + at, r->nb); at += r->nb; nrl++; }
+        for (u32 j = 0; j < k; j++, at += 6) if (j < 16) { r->a[j].id = (u32)b[at] | b[at + 1] << 8; memcpy(&r->a[j].num, b + at + 2, 4); r->n = j + 1; } r->nb = (u32)b[at] | b[at + 1] << 8; at += 2; if (r->nb > 256 || at + r->nb > n) break; memcpy(r->b, b + at, r->nb); at += r->nb; nrl++; } rl_wait = want && at < n && b[at];
     return 1; }
 typedef struct { EV e; u32 ff, fa, nf, max, nid; struct { u32 op, id, num; } f[8]; u64 ids[20]; } ASK;      /* a search, or the data of named rooms */
 static RM hits[4][20]; static u32 nhits[4], hit_n;
-static u32 asker(void *p) { ASK *q = p; AcquireSRWLockExclusive(&rll); int ok = fetch_rooms(); u32 h = hit_n++ & 3, n = 0;
+/* Two players who search at the same moment both find nothing and each make a room, and then never meet (seen Dec 22, two copies 30 ms apart).
+   So a search without a result asks once more with what it looks for: the server tells the first to make the room and the others to wait and look again
+   (up to 6 times, 0.7 s apart). Random waits alone met again in the next test. */
+static u32 asker(void *p) { ASK *q = p; int again = 0; u32 want = 2166136261u; for (u32 k = 0; k < q->nf && k < 8; k++) want = ((want ^ q->f[k].id * 31 ^ q->f[k].op) * 16777619u ^ q->f[k].num) * 16777619u; want |= 1; look: AcquireSRWLockExclusive(&rll); int ok = fetch_rooms(again ? want : 0); u32 h = hit_n++ & 3, n = 0;
     for (u32 i = 0; ok && i < nrl && n < q->max && n < 20; i++) { RM *r = rl + i; int y = 1; if (q->nid) { y = 0; for (u32 k = 0; k < q->nid; k++) y |= q->ids[k] == r->id; } else { y = (r->flag & q->ff) == (q->fa & q->ff);
             for (u32 k = 0; k < q->nf && y; k++) { u32 v = 0, w = q->f[k].num; for (u32 j = 0; j < r->n; j++) if (r->a[j].id == q->f[k].id) v = r->a[j].num; switch (q->f[k].op) { case 1: y = v == w; break; case 2: y = v != w; break; case 3: y = v < w; break; case 4: y = v <= w; break; case 5: y = v > w; break; case 6: y = v >= w; break; } } }
         if (y) hits[h][n++] = *r; }
+    if (ok && !n && !q->nid && (!again || (rl_wait && again < 7))) { int w = again++; ReleaseSRWLockExclusive(&rll); if (w) { NLOG("search: another player is making a room, looking again"); Sleep(700); } goto look; }
     nhits[h] = n; if (!q->nid) NLOG("search: %u rooms in all, %u fit", nrl, n); ReleaseSRWLockExclusive(&rll); q->e.a = h; if (!ok) q->e.err = 0x80550605u; L(); ev(q->e); U(); VirtualFree(q, 0, 0x8000); return 0; }
 
 /* ---- answers in the game's memory */

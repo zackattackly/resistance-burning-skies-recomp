@@ -443,3 +443,11 @@ New Game resets them at all).
   and its loading screen went to the campaign's intro (LoadingScreenTransition_Main: unknown map = singlePlayer).
 - A match needed 4 (small) / 6 (large) players (RoomQuorumSmall / Large, [81F66EB0 + 0x98 + 0xC0]); the port sets both to 2.
 - Test: two copies (run and run2) on one PC with timelimit.txt; testmap.txt = the map's number (6 Docks, 7 Ellis Island, 8 Sewers, 9 SRPA 5, 10 Rooftops, 11 Streets); nodirect.txt = server only; punchloss.txt = drops packets.
+
+### Online: the campaign's HUD fixes (Dec 22, user: "all the reticle and hud fixes and touch screen removals implemented online as well")
+- Most came along: HUD.gfx (crosshair, ammo, grenade, ring) is shared. HUD_MP.gfx has its own knife buttons (Human 8c31cc2f, Chimera not seen): render.c axe_place leaves out any picture of that size at the axe button's place (900,357).
+- There are two HUD objects with one base (810104E8, widgets below +BBFD0 at the same offsets). in_hud_now took the campaign's always, so the grenade keys were dead online. in_mp (kernel.c hud_seen: hud_mp.gfx opened) picks the live one.
+- "Switch to axe" left the hands empty online: ignored there. Seen working online in two-copy tests: quick throw, held grenade, knife, the Carbine's special with its line crosshair, zoom, fire. Not tested: other guns' specials, the wheel with two guns.
+- Matchmaking: two players who searched at the same moment each made a room. worker.js /rooms?want=H tells the first to make it and the others to wait (byte 1 at the end); online.c asker looks again every 0.7 s, up to 6 times. Random waits were not enough.
+- Leaving the gamertag page said "PSN Sign-in Cancelled": those texts are ours now (keytext.h UI_DIALOUGE_NOTCONNECTED*).
+- Test aids (only with timelimit.txt): f8at.txt, wheelat.txt + "frame w 2" in clicks.txt, "-Name" in tagtest.txt. recomp\run2 and run3 hold junctions to real data: never rm -rf them.

@@ -1,6 +1,7 @@
 // Online play for the port: gamertags, the list of open rooms, and the rooms themselves, which pass the players' packets on.
 //   /<key>/claim?tag=T&id=HEX   takes a gamertag for this PC ("ok", "taken", "bad")
 //   /<key>/rooms                the open rooms (binary, see list())
+//   /<key>/rooms?want=H         the same after a search (H: what is looked for) found nothing, and one byte more: 0 = make a room, 1 = somebody else is about to, look again
 //   /<key>/room/<16 hex>        WebSocket: one room; messages below (little endian)
 // Client:  1 hello  2 data frames  3 outside attributes  4 flags and the order of next hosts  5 kick  7 ping
 // Server:  80 refused  81 room state  82 data frames  83 joined  84 left  85 new host  86 you were kicked  87 pong
@@ -44,7 +45,7 @@ const unhex = s => Uint8Array.from(s.match(/../g) || [], x => parseInt(x, 16));
 
 // Gamertags (kept for good) and the open rooms (told again by each room every 10 s; forgotten after 35 s)
 export class Lobby {
-  constructor(state) { this.s = state.storage; this.rooms = new Map(); }
+  constructor(state) { this.s = state.storage; this.rooms = new Map(); this.turns = new Map(); }
   async fetch(q) {
     const u = new URL(q.url), what = u.pathname.slice(1);
     if (what === "claim") {
@@ -56,13 +57,15 @@ export class Lobby {
       return text("ok");
     }
     if (what === "tell") { const r = await q.json(); if (r.gone) this.rooms.delete(r.name); else this.rooms.set(r.name, { ...r, at: Date.now() }); return text("ok"); }
-    if (what === "rooms") return new Response(this.list(), { headers: { "cache-control": "no-store", "content-type": "application/octet-stream" } });
+    if (what === "rooms") return new Response(this.list(u.searchParams.get("want")), { headers: { "cache-control": "no-store", "content-type": "application/octet-stream" } });
     return text("not found", 404);
   }
-  list() {      // [count u16] then per room: id 8 bytes (low first), max, players, flags u32, host's tag, attributes
+  list(want) {      // [count u16] then per room: id 8 bytes (low first), max, players, flags u32, host's tag, attributes
     const now = Date.now(), o = new Out(4096); for (const [k, r] of this.rooms) if (now - r.at > 35000) this.rooms.delete(k);
     const l = [...this.rooms.values()].slice(0, 200); o.u16(l.length);
     for (const r of l) { o.raw(unhex(r.name).reverse()).u8(r.max).u8(r.cur).u32(r.flag).tag(r.owner).raw(unhex(r.attr)); }
+    if (want) {      // two who search at the same moment would each make a room and never meet: the first is told to make it, the others wait for it (4 s)
+      for (const [k, t] of this.turns) if (now - t > 4000) this.turns.delete(k); const w = want.slice(0, 16); if (this.turns.has(w)) o.u8(1); else { if (this.turns.size < 1000) this.turns.set(w, now); o.u8(0); } }
     return o.done;
   }
 }

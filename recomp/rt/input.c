@@ -9,7 +9,7 @@ int in_playing(void) { return in_look_at && now_us() - in_look_at < 200000; }
 typedef struct { u32 f, x, y, kind; } STEP; static STEP st[500]; static int nst = -1;
 static STEP *script(u32 kind, u32 from) {                     /* the next step of this kind that is active now */
     if (nst < 0) { nst = 0; char p[400]; static char b[12000]; u32 l = 0; scopy(p, g_root, 300); scopy(p + slen(p), "clicks.txt", 40); HANDLE h = CreateFileA(p, 0x80000000u, 3, 0, 3, 0, 0); if (h != (HANDLE)-1) { ReadFile(h, b, 11999, &l, 0); CloseHandle(h); }
-        u32 v[3] = { 0 }, k = 0, dig = 0, kk = 't'; for (char *q = b; l; q++) { if (*q >= '0' && *q <= '9') { v[k] = v[k] * 10 + *q - '0'; dig = 1; } else { if (dig) { dig = 0; if (k < 2) k++; } if (*q == 'k' || *q == 'm' || *q == 'h') kk = *q; if (*q == '\n' || !*q) { if (v[0] && nst < 500) st[nst++] = (STEP){ v[0], v[1], v[2], kk }; v[0] = v[1] = v[2] = k = 0; kk = 't'; } if (!*q) break; } } }
+        u32 v[3] = { 0 }, k = 0, dig = 0, kk = 't'; for (char *q = b; l; q++) { if (*q >= '0' && *q <= '9') { v[k] = v[k] * 10 + *q - '0'; dig = 1; } else { if (dig) { dig = 0; if (k < 2) k++; } if (*q == 'k' || *q == 'm' || *q == 'h' || *q == 'w') kk = *q; if (*q == '\n' || !*q) { if (v[0] && nst < 500) st[nst++] = (STEP){ v[0], v[1], v[2], kk }; v[0] = v[1] = v[2] = k = 0; kk = 't'; } if (!*q) break; } } }
     extern volatile u32 g_halves; u32 gf = g_halves / 2;      /* the script counts in 30ths of a second */
     for (int i = from; i < nst; i++) if (st[i].kind == kind && gf >= st[i].f && gf < st[i].f + (kind == 'h' ? 60 : 5)) return &st[i]; return 0;
 }
@@ -52,7 +52,7 @@ void in_keyname(u32 c, char *o) {
    Fast scrolling past that is ignored for 0.35 s. nowheelaxe.txt = every notch is the wheel's binding at once. */
 static u64 wh_pend, wh_bind, wh_axe, wh_quiet; static u32 wh_seen; extern volatile int in_axe_req;
 static int wm_pend;      /* wheel notches waiting to step a menu: + down, - up */
-static void wheel_poll(void) {      /* scroll up = the previous gun owned, scroll down = the next gun owned (hooks.c next_gun; the game's switch toggled back to the axe); one action per scroll however many notches,
+static void wheel_poll(void) { { static int t = -1, last; extern volatile u32 g_halves; if (t < 0) t = have("wheelat.txt") && have("timelimit.txt"); if (t) { STEP *s = script('w', 0); if (s && !last) in_axe_req = (int)s->x; last = s != 0; } }      /* test aid: "frame w 2" = one notch down */      /* scroll up = the previous gun owned, scroll down = the next gun owned (hooks.c next_gun; the game's switch toggled back to the axe); one action per scroll however many notches,
                                        the next only after 0.3 s without turning the wheel (user's wishes). nowheelaxe.txt = every notch switches weapon */
     u64 now = now_us(); u32 n = r_wheel_n, u = r_wheel_up, k = n - wh_seen; static u32 seen_up; u32 ku = u - seen_up; wh_seen = n; seen_up = u; if (!k) return;
     if (!in_playing()) { wm_pend += (int)(k - ku) - (int)ku; if (wm_pend > 8) wm_pend = 8; if (wm_pend < -8) wm_pend = -8; return; }      /* menus: the notches drag the page (wheel_finger) */
@@ -244,7 +244,7 @@ static FINGER throw_finger(int slot, int down, u32 widget, s32 x, s32 y) {
 /* The round hand on something in the world that wants a touch (a door's bar, a switch): a finger there. While the thing is out of view the game shows another hand at the edge, with an arrow (BD990). */
 enum { W_WORLD = 0xBCCB4 };
 extern volatile s32 r_eprompt[2]; extern volatile u64 r_eprompt_t; static int drawn_prompt(void) { return r_eprompt_t && now_us() - r_eprompt_t < 200000; }      /* a touch hand drawn in the last 0.2 s (render.c) */
-static int prompt(void) { return w_shown(W_WORLD) ? 6 : w_shown(W_TOUCH) ? 1 : w_shown(W_LEFT) ? 2 : w_shown(W_RIGHT) ? 3 : w_shown(W_DOWN) ? 4 : w_shown(W_BOTH) ? 5 : drawn_prompt() ? 7 : 0; }
+extern volatile int in_mp; static int prompt(void) { return !in_mp && w_shown(W_WORLD) ? 6      /* only the campaign's HUD has it */ : w_shown(W_TOUCH) ? 1 : w_shown(W_LEFT) ? 2 : w_shown(W_RIGHT) ? 3 : w_shown(W_DOWN) ? 4 : w_shown(W_BOTH) ? 5 : drawn_prompt() ? 7 : 0; }
 static void shown_log(void) {                /* E pressed and no prompt known: what does the HUD show now? (looklog.txt) */
     static u64 l; static int on = -1; if (on < 0) on = have("looklog.txt"); if (!on || !in_hud || now_us() - l < 1000000) return; l = now_us(); lg("E: no prompt; shown:");
     for (u32 o = 0; o < 0xC0000; o += 4) { u32 a = in_hud + o, v = ld_u32(a), f = ld_u32(a + 4); if (v < 0x81800000 || v > 0x81860000 || (f & ~0xFEu) || !(f & 8)) continue; float x, y; memcpy(&x, G(a + 0x308), 4); memcpy(&y, G(a + 0x30C), 4); if (x > 1 && x < 960 && y > 1 && y < 544) lg("   widget %x class %x flags %x at %f %f", o, v, f, x, y); }
@@ -295,9 +295,13 @@ static FINGER wheel_finger(int play) {
         if (y + dy < 20) dy = 20 - y; if (y + dy > 1068) dy = 1068 - y; t0 = now; }
     if (!t0) return r; u64 t = now - t0; if (t > 160000) return r; r.on = 1; r.x = x; r.y = y + mix(0, dy, t, 120000); return r;
 }
+static void mel_log(void) {      /* what the game's melee button handler (81015F1E) looks at */
+    u32 pl = ld_u32(0x81F365E8 + 0x3C + 0x88 * ld_u32(0x81F365E8 + 0x48C) + 8); if (!pl || !gmem_ok(pl, 0x1000)) { lg("[melee] no player"); return; } u32 o = ld_u32(pl + 0x544), v = o && gmem_ok(o, 0x1000) ? ld_u32(o + 0x6D4) : 0;
+    char t[90]; t[0] = 0; void fmtname(char *b, const char *f, ...); if (v && gmem_ok(v, 0x80)) fmtname(t, "%x %x %x %x %x %x %x %x", ld_u32(v), ld_u32(v + 4), ld_u32(v + 8), ld_u32(v + 12), ld_u32(v + 16), ld_u32(v + 20), ld_u32(v + 24), ld_u32(v + 28)); lg("[melee] player %x weapon %d, body %x, buttons %x: %s", pl, (s32)ld_u32(pl + 0x59C), o, v, t); }
 I(sceTouchRead) {
     static struct { int was; u32 id; } f[8]; static u32 id; u32 p = A(1), n = 0; memset(G(p), 0, 144); st_u64(p, now_us()); if (A(0)) RET(1); int play = in_playing(), alt = key(0x12); u32 b = pd.b; STEP *s = script('t', 0);
     static u32 said; if ((in_hud = in_hud_now()) && !said) said = 1, lg("HUD at %x", in_hud);
+    { static int was, n; int k = play && bound(B_AXE, alt); if (k && !was && n < 20) { s32 mx = 0, my = 0; int pl = w_place(W_AXE, &mx, &my); n++; lg("[melee] key: button shown %d, place known %d at %d,%d (%s HUD %x)", w_shown(W_AXE), pl, mx, my, in_mp ? "online" : "campaign's", in_hud); mel_log(); } was = k; }
     FINGER t2 = { 0 }, t[8] = { { s || (r_mouse[2] && (!play || alt) && !in_binds_open), s ? (s32)s->x : r_mouse[0], s ? (s32)s->y : r_mouse[1] }, { play && (bound(B_AXE, alt) || b & 0x200 || wheel_axe()), 1800, 714 }, fire2_finger(det_finger(play, fire2_mode(play && (bound(B_FIRE2, alt) || b & 0x80), play)), &t2) }; t[7] = t2;      /* mouse, axe, second fire */
     if (t[1].on) w_place(W_AXE, &t[1].x, &t[1].y);
     { u64 bt = in_back_tap, now = now_us(); if (bt && now - bt > 300000 && now - bt < 420000) t[2] = (FINGER){ 1, 1760, 74 }; }      /* leaving the game's empty Key Bindings page: its back arrow too (the circle press alone was not taken) */

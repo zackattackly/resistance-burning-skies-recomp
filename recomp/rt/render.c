@@ -388,6 +388,9 @@ static void bmp(const char *name, const u8 *p, u32 w, u32 h); void fmtname(char 
    the round button on the thing (128x128, ring around a dark face, gold hand) and the white hand at the screen's edge (64x64; its arrow is a picture of its own).
    They are redrawn here from the game's own picture when it is made; nothing is stored. noekey.txt = the hands. */
 enum { HASH_TOUCH_BUTTON = 0xB4D08019u, HASH_TOUCH_EDGE = 0x0C2424B0u, HASH_AXE_BUTTON = 0x0E07C64Bu };      /* the axe button (melee by touch) is not drawn: V / RB does it. axebutton.txt = drawn */
+/* Dec 22: multiplayer has knife buttons of its own (HUD_MP.gfx VirtualButton_Melee_Human / _Chimera) in the axe button's place (900,357 of 960x544):
+   known by the place, in both teams' versions. Nothing else of the HUD is that big there (the campaign's layout is the same file). */
+static int axe_place(const float *b) { return b[0] > 885 && b[0] < 915 && b[1] > 342 && b[1] < 372 && b[2] > 56 && b[2] < 144 && b[3] > 56 && b[3] < 144; }
 static int keep_axe(void) { static int k = -1; if (k < 0) k = exists("axebutton.txt"); return k; }
 static float e_cover(float x, float y, float cx, float cy, float s) {          /* 0..1: how much of the pixel (x, y) the letter E covers; s = its height */
     float a = 0; for (int j = 0; j < 4; j++) for (int i = 0; i < 4; i++) {
@@ -451,6 +454,7 @@ static u32 stg_put(const void *src, u32 n) {      /* returns the offset in the r
     memcpy(stg_mem + p, src, n); stg_used = (end + 255) & ~255ull; return (u32)p;
 }
 static void stg_fence(void) { if (stg_off || !stg_mem) return; if (stg_b - stg_a == 512) { glClientWaitSync(stg_fe[stg_a % 512].f, 1, ~0ull); glDeleteSync(stg_fe[stg_a % 512].f); stg_a++; } stg_fe[stg_b % 512].f = glFenceSync(0x9117, 0); stg_fe[stg_b % 512].end = stg_used; stg_b++; }
+static int testing;      /* timelimit.txt: a test window takes no keys and no mouse from the player */
 static u32 g_lasthash;      /* the content hash of the memory picture texture() returned last (0: none) */
 static u32 texture(const u32 *w, int *nc) {
     u32 k[3] = { w[0] & 0x801E0000u, w[1], w[2] & ~3u }, type = w[1] & 0xE0000000u, f = fkey(w); int t = tindex(f); if (type == 0xC0000000u) k[0] = w[0] & 0x87FE0E02u;
@@ -604,7 +608,7 @@ static void dodraw(CMD *d) {
             if (!off && g_lasthash != 0xBA92E979u) {      /* not the objective marker */ sym_dx = 480 - d->hbox[0]; sym_dy = 272 - d->hbox[1]; int k = 0; for (int i = 0; i < 16; i++) { if (seen[i] == g_lasthash) k = 1; if (!seen[i] && !k) { seen[i] = g_lasthash; break; } } if (!k && nl < 30) nl++, lg("[aimsym] symbol %08x at %d,%d (%dx%d) moved to the crosshair", g_lasthash, (int)d->hbox[0], (int)d->hbox[1], (int)d->hbox[2], (int)d->hbox[3]); } }
         if (!u && d->hbox[0] >= 0) { static float icx[4], icy[4]; static u32 ifr, ni; static int pct = -1; static u64 pt; if (now_us() - pt > 1000000) { pt = now_us(); pct = exists("grenadesize.txt") ? (int)number("grenadesize.txt") : 80; if (pct < 30 || pct > 150) pct = 80; }
             if (ifr != frame) ifr = frame, ni = 0;
-            if (d->hbox[2] > 112 && d->hbox[2] < 144 && d->hbox[3] > 112 && d->hbox[3] < 144 && d->hbox[0] > 860 && d->hbox[0] < 940 && g_lasthash != HASH_AXE_BUTTON && ni < 4) { icx[ni] = d->hbox[0]; icy[ni] = d->hbox[1]; ni++; gr_s = pct / 100.0f; gr_cx = d->hbox[0]; gr_cy = d->hbox[1]; }
+            if (d->hbox[2] > 112 && d->hbox[2] < 144 && d->hbox[3] > 112 && d->hbox[3] < 144 && d->hbox[0] > 860 && d->hbox[0] < 940 && g_lasthash != HASH_AXE_BUTTON && !axe_place(d->hbox) && ni < 4) { icx[ni] = d->hbox[0]; icy[ni] = d->hbox[1]; ni++; gr_s = pct / 100.0f; gr_cx = d->hbox[0]; gr_cy = d->hbox[1]; }
             else if (d->hbox[2] <= 32 && d->hbox[3] <= 32) for (u32 i = 0; i < ni; i++) { float dx = d->hbox[0] - icx[i], dy = d->hbox[1] - icy[i]; if (dx * dx + dy * dy < 45 * 45) { gr_s = pct / 100.0f; gr_cx = icx[i]; gr_cy = icy[i]; break; } } }
         { extern u32 r_qlog; if (u && r_qlog && frame == r_qlog - 1 && (f->hash == 0xB3240B23u || f->hash == 0xE32BF268u)) lg("[F8] cube program %08x unit %u: texture %08x at %x", f->hash, u, g_lasthash, d->tex[u][2]); } { extern u32 r_qlog; if (!u && r_qlog && frame <= r_qlog) lg("[F8] frame %u texture %08x at %x quad %d,%d %dx%d vs %08x fs %08x", frame, g_lasthash, d->tex[0][2], (int)d->hbox[0], (int)d->hbox[1], (int)d->hbox[2], (int)d->hbox[3], sh[d->vs].hash, f->hash); }      /* F8 also lists the frame's pictures */
         if (!u && (g_lasthash == 0x35F642DDu || (g_lasthash == 0x180AF7DEu && d->hbox[0] > 380 && d->hbox[0] < 580 && d->hbox[1] < 300))) { static int keep = -1; if (keep < 0) keep = exists("keepaimsymbols.txt");
@@ -620,7 +624,7 @@ static void dodraw(CMD *d) {
               if (at && !k) { if (!g_lasthash) k = 1; else { static int nn; if (nn < 20) nn++, lg("[ring] picture %08x now at a ring's address %x: drawn", g_lasthash, a0); } } }
             if (k && !off) { if (nl < 20) nl++, lg("[ring] frame %u: ring picture %08x left out (mode %d, quad %d,%d %dx%d, fs %08x)", frame, g_lasthash, r_ring_mode, (int)d->hbox[0], (int)d->hbox[1], (int)d->hbox[2], (int)d->hbox[3], f->hash); return; } }
         if (!u && g_lasthash == HASH_TOUCH_BUTTON && d->hbox[0] >= 0 && d->hbox[2] < 200) { r_eprompt[0] = (s32)(d->hbox[0] * 2); r_eprompt[1] = (s32)(d->hbox[1] * 2); r_eprompt_t = now_us(); }      /* the E key's target */
-        if (!u && g_lasthash == HASH_AXE_BUTTON && !keep_axe()) return; }
+        if (!u && (g_lasthash == HASH_AXE_BUTTON || axe_place(d->hbox)) && !keep_axe()) { static u32 said[4], ns; int k = 0; for (u32 i = 0; i < ns; i++) k |= said[i] == g_lasthash; if (!k && ns < 4) said[ns++] = g_lasthash, lg("[melee] button %08x at %d,%d (%dx%d) left out", g_lasthash, (int)d->hbox[0], (int)d->hbox[1], (int)d->hbox[2], (int)d->hbox[3]); return; } }
     /* Dec 21 (user: red vertical lines while hurt): the damage overlay 01b1e330 is drawn in pieces; its sampler repeats, so the column at each piece's edge took texels
        from the far side (red). Clamped to the edge; [seam] log (F8) found the draw. seamwrap.txt = the game's mode. */
     { static int keep = -1; static u64 kt; if (now_us() - kt > 1000000) kt = now_us(), keep = exists("seamwrap.txt"); static int nl;
@@ -684,7 +688,7 @@ static void dodraw(CMD *d) {
 /* ---- the window */
 static HANDLE wnd, dc; static volatile u32 closing; static s32 view[4]; volatile s32 r_mouse[3]; volatile u8 r_keys[256];      /* mouse in touch units, left button; keys by Windows key code */
 volatile s32 r_move[2]; volatile u64 r_keyt[256]; volatile u32 r_wheel_n, r_wheel_up; int in_playing(void); static int caught; volatile int r_caught; static HANDLE arrow;      /* r_keys 1, 2, 4, 5, 6: mouse buttons; r_keyt: when it went down; 0E, 0F: the wheel; r_move: mouse movement while it is caught */
-static int testing;      /* timelimit.txt: a test window takes no keys and no mouse from the player */
+
 volatile u32 r_keyn[256];      /* presses of each key (menus count every tap) */
 static void down(u32 k, int on) { if (testing) return; if (on && !r_keys[k]) r_keyt[k] = now_us(), r_keyn[k]++; r_keys[k] = (u8)on; }
 /* Outside play the arrow hides itself after 1.5 s without the mouse moving (the user: no mouse in game scenes); any movement brings it back. alwayscursor.txt = always shown. */
@@ -942,7 +946,7 @@ static void show(CMD *d) {
     glDisable(0x0C11); glDisable(0x8DB9); glColorMask(1, 1, 1, 1); glBindFramebuffer(0x8D40, 0); glClearNamedFramebufferfv(0, 0x1800, 0, z); if (!gs_post(show, sw, sh2, x, y, pw, ph, H)) glBlitNamedFramebuffer(show, 0, 0, 0, sw, sh2, x, y + ph, x + pw, y, 0x4000, pw == (s32)sw ? 0x2600 : 0x2601);
     static u32 sfrom = ~0u, sat = ~0u; if (sat == ~0u) { sat = number("shotfrom.txt"); sfrom = 0; } { extern volatile u32 g_halves; if (sat && g_halves / 2 >= sat) { sfrom = frame; sat = 0; } }      /* shotfrom.txt counts in script frames (30ths of a second) */      /* test aid: shotfrom.txt N = also every frame from N to N+7 */
     { static int was; int k = r_keys[0x76] != 0; if (k && !was) { void where_now(void); where_now(); } was = k; }
-    { static int was; int k = r_keys[0x77] != 0; if (k && !was) { sfrom = frame + 1; r_qlog = frame + 2; g_f8tex = frame + 2; CreateDirectoryA(path((char[400]){0}, "tex"), 0); lg("F8: frames %u to %u written as shot_N.bmp", frame + 1, frame + 8); } was = k; }      /* F8: 8 frames in a row from the game */
+    { static int was; int k = r_keys[0x77] != 0; if (testing) { static u32 at = ~0u; extern volatile u32 g_halves; if (at == ~0u) at = exists("f8at.txt") ? number("f8at.txt") : 0; if (at && g_halves / 2 >= at) k = 1, at = 0; }      /* test aid: F8 at a script frame */ if (k && !was) { sfrom = frame + 1; r_qlog = frame + 2; g_f8tex = frame + 2; CreateDirectoryA(path((char[400]){0}, "tex"), 0); lg("F8: frames %u to %u written as shot_N.bmp", frame + 1, frame + 8); } was = k; }      /* F8: 8 frames in a row from the game */
     if ((every && frame % every == 0) || (sfrom && frame >= sfrom && frame < sfrom + 8)) { static u8 *p; if (!p) p = VirtualAlloc(0, 4096 * 2400 * 4, 0x3000, 4); glBindFramebuffer(0x8CA8, src); glReadPixels(0, 0, sw, sh2, 0x80E1, 0x1401, p); for (u32 k = 3; k < sw * sh2 * 4; k += 4) p[k] = 255; char n[90]; fmtname(n, "shot_%05u.bmp", frame); bmp(n, p, sw, sh2); if (sfrom && (frame == sfrom || frame == sfrom + 4) && pw > 0 && ph > 0 && pw <= 4096 && ph <= 2400) { glBindFramebuffer(0x8CA8, 0); glReadPixels(x, y, pw, ph, 0x80E1, 0x1401, p); for (u32 k = 3; k < (u32)(pw * ph) * 4; k += 4) p[k] = 255; fmtname(n, "seen_%05u.bmp", frame); bmp(n, p, pw, ph); lg("F8: seen_%05u.bmp = the picture on the screen, after the Graphics settings", frame); } }      /* Dec 21: red lines only on the screen */
     if ((at && frame == at) || frame == g_f8tex) dump_surfaces();      /* F8 (Dec 21): that frame's surfaces too */
     launch_draw(x, y, pw, ph, H); spec_draw(x, y, pw, ph, H); frag_draw(x, y, pw, ph, H);

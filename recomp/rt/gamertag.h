@@ -12,7 +12,8 @@ static int tag_page(s32 W, s32 H) {      /* 1 = the page is up */
     in_binds_open = 1; u64 now = now_us(); s32 vx = view[0], vy = view[1], pw = view[2], ph = view[3]; if (pw < 64 || ph < 64) return 1; float k = pw / 960.0f;
     s32 gx = (s32)((g_mx - vx) / k), gy = (s32)((g_my - vy) / k); int row = gy >= 335 && gy < 375, over = row && gx >= 270 && gx < 470 ? 1 : row && gx >= 490 && gx < 690 ? 2 : 0, go = 0, no = 0; static int wover; if (over != wover) wover = over, dirty = 1;
     if (!tag_busy && tag_res) { int r = tag_res; tag_res = 0; dirty = 1; if (r == 2) { open = 0; on_tag_ask = 0; in_binds_open = 0; in_binds_closed = now; lg("[gamertag] page closed"); return 0; } scopy(msg, "That gamertag is taken. Please try another one.", 80); }
-    int sh = r_keys[0x10] != 0; static int cap; if (testing && frame % 20 == 0 && tname[n] > ' ') { tag_new[n] = tname[n]; n++; tag_new[n] = 0; dirty = 1; } if (testing && n && tname[n] <= ' ' && frame % 200 == 0) go = 1;
+    if (testing && tname[0] == '-') { static int bf; if (++bf == 200) { no = 1; for (int i = 0; i < 16; i++) tname[i] = tname[i + 1]; } }      /* test aid: "-Name" = Back the first time, then Name */
+    else { } int sh = r_keys[0x10] != 0; static int cap; if (testing && tname[0] != '-' && frame % 20 == 0 && tname[n] > ' ') { tag_new[n] = tname[n]; n++; tag_new[n] = 0; dirty = 1; } if (testing && n && tname[n] <= ' ' && frame % 200 == 0) go = 1;
     if (seen[0x14] != r_keyn[0x14]) seen[0x14] = r_keyn[0x14], cap = !cap;
     for (u32 c = 1; c < 256; c++) { u32 m = r_keyn[c] - seen[c]; seen[c] = r_keyn[c]; if (!m || tag_busy) continue; char ch = 0;
         if (c == 1) { if (over == 1) go = 1; else if (over) no = 1; } else if (c == 0x1B) no = 1; else if (c == 0x0D) go = 1; else if (c == 8) { if (n) tag_new[--n] = 0; hold = now + 400000; dirty = 1; msg[0] = 0; }
