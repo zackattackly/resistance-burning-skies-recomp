@@ -48,7 +48,7 @@ Single Player asks which game you want:
 
 ## Update
 
-When a newer version is out, an **UPDATE NOW** button appears at the top of the menus. If you don't see it, you have the newest version.
+When a newer version is out, an **UPDATE NOW** button appears at the bottom right of the menus, above the version number. If you don't see it, you have the newest version.
 
 Click it or press U. The game closes, downloads the update, makes the new version (usually about a minute) and starts again. Your saves and settings stay. If something goes wrong, the version you had is put back.
 

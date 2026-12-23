@@ -290,6 +290,9 @@ static const struct { u8 mode; u32 at; u8 n; const char *was, *is; } ngpatch[] =
     /* singlePlayer_backOut: to the choice page */
     { 0, 0x1324A, 40, "d030d066c203120f00005dc806d066ca032ca405a04fc80601d066c3042401d066a2044ffc090247", "d030d066c3042401d0669c074ffc0902020202020202020202020202020202020202020202020247" },
     { 0, 0xC99C, 70, "d0668b012cf6072cf7074fa90702d0668b012cfb072cfc074fa90702d0668b012cf1072cf2074fa907020202020202020202020202020202d0668b012ced072cee074fa90702", "d0668b012cf007d166aa074f980702d0668b012cec07d166a8074f980702d0668b012cf6072cf7074fa90702d0668b012ced072cee074fa90702020202020202020202020202" },
+    /* mainMenu_transition and singlePlayer_transition: fscommand(their name) in place of their trace, so that update.h knows when a page is shown */
+    { 0, 0x11FAC, 23, "d066c203120f00005dc806d066ca032cca04a04fc80601", "5dd5062cca044fd50601" "02020202020202020202020202" },
+    { 0, 0x130BE, 23, "d066c203120f00005dc806d066ca032cd803a04fc80601", "5dd5062cd8034fd50601" "02020202020202020202020202" },
     /* mainMenu_singlePlayer: unlockAllCheat = false (the usual page) and fscommand("mainMenu_singlePlayer") (hooks.c: back to the normal save), in place of its trace */
     { 0, 0x12093, 23, "d066c203120f00005dc806d066ca032ce704a04fc80601", "d027689204" "5dd5062ce7044fd50601" "0202020202020202" },
     /* mainMenu_viewEULA ("New Game +"): unlockAllCheat = true (the page with every mission: Continue, New Game, Load Level, Options), fscommand("ViewEULA")

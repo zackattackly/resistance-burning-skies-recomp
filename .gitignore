@@ -6,6 +6,7 @@
 !/version.txt
 !/make.ps1
 !/update.ps1
+!/update.bat
 !/recomp/
 /recomp/*
 !/recomp/rt/
@@ -23,3 +24,4 @@
 /dist/updates/*
 !/dist/updates/worker.js
 !/dist/updates/wrangler.toml
+!/tools/shortcuts.ps1

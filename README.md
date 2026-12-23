@@ -421,6 +421,11 @@ New Game resets them at all).
 - `make.ps1` makes resistance.exe from game\ and elf\ (stamps in elf\made_*.txt skip finished steps; ~4 min the first time, under 1 min for a change in rt\). arm2c.py only writes changed files. nids.txt replaces the emulator's list.
 - `dist\install.ps1` (default C:\Games\ResistanceRecomp; hard links for the game data, private Python in python\), `update.ps1` (backup, SHA-256, puts the old version back on failure), `dist\make_dist.ps1` (packs; refuses game data),
   `dist\publish.ps1 VERSION "notes"` = pack + Cloudflare (`resistance-recomp-updates`, dist\updates) + git push + GitHub release. The key in dist\update.txt / dist\updates\secret.json is not in git: without it an installed copy cannot find updates.
-- `rt\update.h`: asks latest.txt at start and hourly when update.txt is there (never in this folder); button at the top of the menus, click or U. updatetest.txt = always shown, noupdate.txt = off.
-- Tested with the real files: a fresh install (translated code, shaders and image identical to this folder's), an update, and an update that does not compile (undone, save untouched). NOT yet seen: the button on the screen, an update from the real server,
+- `rt\update.h`: asks latest.txt at start and hourly when update.txt is there (never in this folder). Bottom right of the menu pages (user's wish): the version number always, UPDATE NOW above it when there is a newer one
+  (click or U -> update.bat -> update.ps1). "Menu page" = our own fscommand in mainMenu_transition / singlePlayer_transition (kernel.c ngpatch 0x11FAC, 0x130BE; log "[menu] page shown"), ended by loadLevel / level / startMP.
+  updatetest.txt = button always shown, noupdate.txt = off. Tests use save_test: an empty one stops at "There is no saved data" (copy a save into it).
+- Antivirus measures as in the Brute Force port: build.ps1 gives the program version details, an asInvoker manifest and the icon (app.rc, llvm-rc), waits up to 20 s for a file an antivirus holds; the game itself starts no hidden PowerShell.
+  Defender's scan of the program: no threats. The program is not signed, so this cannot rule out a false alarm.
+- tools\shortcuts.ps1 points the desktop and Start menu shortcuts at the installed game (run it from a real terminal). Since Dec 22 the user plays the installed copy; its saves were copied from here.
+- Tested with the real files: a fresh install (translated code, shaders and image identical to this folder's), an update, and an update that does not compile (undone, save untouched). Button and version seen in pictures of test runs. NOT yet seen: an update from the real server,
   and the installer's own Python download (the test used a copy of this PC's Python).

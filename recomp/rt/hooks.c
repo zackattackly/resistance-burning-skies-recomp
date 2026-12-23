@@ -367,7 +367,8 @@ static void ng_fill(CPU *c, u32 me) { gcall(c, 0x81021E14, me, me + 0x14B8, 0, 0
 static int ng_is(const char *k, const char *w) { u32 i = 0; while (w[i] && k[i] == w[i]) i++; return !w[i] && !k[i]; }
 HOOK(8101E08E) { const char *k = c->r[1] ? STR(c->r[1]) : "";      /* the menu command dispatcher (r1 = the command); hooks attach only at function entries */
     u32 me = c->r[0];      /* the main menu object (vtable 0x818116xx); 0x81021E14(me, me + 0x14B8) fills menuData.singlePlayer (lastLevelReached = slot +8 ...), as its start-up 0x8101F324 does */
-    if (ng_is(k, "loadLevel")) { extern volatile u64 r_level_at; r_level_at = now_us(); }      /* the menus are left: no UPDATE NOW (update.h) */
+    if (ng_is(k, "mainMenu_transition") || ng_is(k, "singlePlayer_transition")) { extern volatile u64 r_menu_at; r_menu_at = now_us(); lg("[menu] page shown: %s", k); }      /* our own two calls (kernel.c ngpatch): update.h */
+    if (ng_is(k, "loadLevel") || ng_is(k, "level") || ng_is(k, "startMP")) { extern volatile u64 r_level_at; r_level_at = now_us(); }      /* the menus are left: no UPDATE NOW (update.h) */
     if (ng_is(k, "ViewEULA")) { if (!g_ngp_live && ng_load(c, 1)) ng_fill(c, me); c->r[1] = 0x81783D70; }      /* "New Game +"; the command becomes a name nobody answers ("level.dat"): no EULA */
     else if (ng_is(k, "newGamePlus") && !g_ngp_live) { if (ng_reset(c)) ng_fill(c, me); c->r[1] = 0x81783D70; }      /* the game's own New Game Plus step is not run */
     else if (ng_is(k, "setReplay")) ng_newgame = 1;      /* New Game: setReplay, then the difficulty popup's setDifficulty; Load Level sends setLevel / setCheckpoint first */

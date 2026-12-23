@@ -4,7 +4,7 @@ param([string]$Version = ''); $ErrorActionPreference = 'Stop'; $r = Split-Path $
 if ($Version) { Set-Content "$r\version.txt" $Version -Encoding ascii }; $v = (Get-Content "$r\version.txt" -TotalCount 1).Trim(); if ($v -notmatch '^\d+(\.\d+){1,3}$') { throw 'version.txt?' }
 if (-not (Test-Path "$PSScriptRoot\update.txt")) { throw 'dist\update.txt is missing (server and path)' }
 if (Test-Path $p) { Remove-Item $p -Recurse -Force }; foreach ($d in 'recomp\rt', 'recomp\run\ffmpeg', 'tools\lib\capstone\lib') { New-Item -ItemType Directory -Force "$f\$d" | Out-Null }
-Copy-Item "$PSScriptRoot\Install.bat", "$PSScriptRoot\install.ps1", "$r\HOWTO.md" $p; Copy-Item "$r\HOWTO.md", "$r\make.ps1", "$r\update.ps1", "$r\version.txt", "$PSScriptRoot\update.txt" $f
+Copy-Item "$PSScriptRoot\Install.bat", "$PSScriptRoot\install.ps1", "$r\HOWTO.md" $p; Copy-Item "$r\HOWTO.md", "$r\make.ps1", "$r\update.ps1", "$r\update.bat", "$r\version.txt", "$PSScriptRoot\update.txt" $f
 Copy-Item "$r\recomp\rt\*.c", "$r\recomp\rt\*.h" "$f\recomp\rt"; Copy-Item "$r\recomp\guest.h", "$r\recomp\build.ps1", "$r\recomp\build_gen.ps1" "$f\recomp"
 foreach ($n in 'link.py', 'nids.txt', 'mapcode.py', 'arm2c.py', 'gxps.py', 'gxp2glsl.py', 'usse_bits.py', 'usse_const.py') { Copy-Item "$r\tools\$n" "$f\tools" }
 $c = (python -c "import capstone,os;print(os.path.dirname(capstone.__file__))"); Copy-Item "$c\*.py" "$f\tools\lib\capstone"; Copy-Item "$c\lib\capstone.dll" "$f\tools\lib\capstone\lib"; Copy-Item (Get-ChildItem "$(Split-Path $c)\capstone-*.dist-info\LICENSE.TXT").FullName "$f\tools\lib\capstone"
