@@ -41,6 +41,8 @@ Keep the game files private. They are the game itself, so don't upload or share 
 | Performance numbers | F3 |
 | Full screen on or off | F11 |
 
+To change how fast the mouse turns, open **Options > Control Options**. Look, ADS (aiming down sights) and Scope each have their own slider. The pause menu has the same options, also in online matches.
+
 Single Player asks which game you want:
 
 - **New Game** opens the normal campaign. Continue is in there too.
