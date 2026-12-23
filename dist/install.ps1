@@ -79,8 +79,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "$Target\make.ps1" -Python $
 if ($LASTEXITCODE) { Stop-Here "The game could not be made. The log is $Target\elf\make_log.txt" }
 # 6. shortcuts
 if (-not $NoShortcut) { $ws = New-Object -ComObject WScript.Shell
-    foreach ($d in [Environment]::GetFolderPath('Desktop'), [Environment]::GetFolderPath('Programs')) { $l = $ws.CreateShortcut("$d\$name.lnk"); $l.TargetPath = $exe; $l.WorkingDirectory = "$Target\recomp\run"; $l.WindowStyle = 7; if (Test-Path "$Target\resistance_cover.ico") { $l.IconLocation = "$Target\resistance_cover.ico,0" }; $l.Description = 'Resistance: Burning Skies (PC port)'; $l.Save() }
+    foreach ($d in [Environment]::GetFolderPath('Desktop'), [Environment]::GetFolderPath('Programs')) { $l = $ws.CreateShortcut("$d\$name.lnk"); $l.TargetPath = $exe; $l.WorkingDirectory = "$Target\recomp\run"; $l.WindowStyle = 1; if (Test-Path "$Target\resistance_cover.ico") { $l.IconLocation = "$Target\resistance_cover.ico,0" }; $l.Description = 'Resistance: Burning Skies (PC port)'; $l.Save() }
     Write-Host "  Shortcut '$name' is on the desktop and in the Windows Start menu." }
 Write-Host "`n  Done: version $((Get-Content "$Target\version.txt" -TotalCount 1)).`n" -ForegroundColor Green
-if (-not $Quiet -and (Read-Host '  Start the game now? (Y/N)') -match '^[Yy]') { Start-Process $exe -WorkingDirectory "$Target\recomp\run" -WindowStyle Minimized }
+if (-not $Quiet -and (Read-Host '  Start the game now? (Y/N)') -match '^[Yy]') { Start-Process $exe -WorkingDirectory "$Target\recomp\run" }
 exit 0

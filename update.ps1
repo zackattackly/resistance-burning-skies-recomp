@@ -36,5 +36,5 @@ try {
     if ($kept) { try { foreach ($d in 'recomp\rt', 'tools') { if (Test-Path "$here\$d") { Remove-Item "$here\$d" -Recurse -Force }; Copy-Item "$back\$d" "$here\$d" -Recurse }; Get-ChildItem $back -File | Copy-Item -Destination $here -Force; Get-ChildItem "$back\recomp" -File | Copy-Item -Destination "$here\recomp" -Force; Copy-Item "$back\run\*" $run -Force; Log 'the version before was put back' } catch { Log "putting back: $($_.Exception.Message)" } }
     $form.Hide(); if (-not $NoStart) { [System.Windows.Forms.MessageBox]::Show("The update did not work: $why.`n`nThe version you had is still here and starts now.", 'Resistance: Burning Skies') | Out-Null } }
 $form.Close(); try { if ($work -like '*ResistanceUpdate_*' -and (Test-Path $work)) { Remove-Item $work -Recurse -Force } } catch { }
-if (-not $NoStart) { Start-Process $exe -WorkingDirectory $run -WindowStyle Minimized }
+if (-not $NoStart) { Start-Process $exe -WorkingDirectory $run }
 if (-not $ok) { exit 1 }; exit 0
