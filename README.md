@@ -459,3 +459,10 @@ New Game resets them at all).
 - The online pause menu does not stop the match, so in_playing() stayed true: mouse caught, Backspace dead. hooks.c in_mpmenu (vtable 818118A8: +10 shown, +14 hidden).
   Esc leaves the whole menu, Backspace goes back one page; both checked in a match of two copies, as were Control Options, Key Bindings and Graphics there.
 - Condition variables wake the longest waiter (kernel.c cond_*; oldcond.txt = old count).
+- **The loading freeze** (seen twice in ~60 test starts: at the start and while loading mission 1; the game waits for ever, all file threads sleep). Cause: an error in Sony's
+  file library, f_83118828: it tries a request without its lock, takes the lock again and adds 1 to its place in the list; a "start again from the first" (place = 0) that came
+  in between became 1, so a request that had just become ready was skipped and its thread slept for good. Fix: hooks.c "THE LOADING FREEZE" (HOOKs 83118442, 8311998E, 831183C6),
+  log "[fios] a finished file request would have been skipped". nofiosfix.txt = without it.
+- How it was found: 400 normal starts did not freeze once. fuzz.txt (random pauses around every kernel object call, main.c fz) froze every start; fuzzload.txt = only from
+  the loading of a level on. Use these for any rare hang. Ruled out on the way: the request queues at 8197E62C (other threads use them only once a mission runs), stolen
+  condition signals, ldrex/strex lists.

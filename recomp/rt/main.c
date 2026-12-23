@@ -12,7 +12,10 @@ int memcmp(const void *x, const void *y, u64 n) { const u8 *a = x, *b = y; for (
 u32 slen(const char *s) { u32 n = 0; while (s[n]) n++; return n; }
 int streq(const char *a, const char *b) { while (*a && *a == *b) a++, b++; return *a == *b; }
 void scopy(char *d, const char *s, u32 max) { u32 i = 0; for (; s[i] && i + 1 < max; i++) d[i] = s[i]; d[i] = 0; }
-void lk(void) { AcquireSRWLockExclusive(&g_lock); } void ulk(void) { ReleaseSRWLockExclusive(&g_lock); }
+/* Test aid (Dec 22): fuzz.txt = random pauses (up to 0.25 ms, now and then 1 ms) before and after every kernel object call, so rare timing errors between threads show up
+   at once; fuzzload.txt = only from the loading of a level on. It found the loading freeze (hooks.c, "THE LOADING FREEZE"). */
+int g_fuzz; static void fz(void) { static volatile u32 r = 7; u32 x = (r = r * 1664525u + 1013904223u) ^ GetCurrentThreadId() * 2654435761u; x ^= x >> 13; if (x & 7) return; if (!(x >> 3 & 127)) { Sleep(1); return; } u64 t = now_us() + (x >> 10) % 250; while (now_us() < t) _mm_pause(); }
+void lk(void) { if (g_fuzz) fz(); AcquireSRWLockExclusive(&g_lock); } void ulk(void) { ReleaseSRWLockExclusive(&g_lock); if (g_fuzz) fz(); }
 
 int fmt(char *d, int max, const char *f, __builtin_va_list a) {         /* %s %d %u %x %X %p %c %f, with width, 0 and l */
     int n = 0;
@@ -167,7 +170,7 @@ void start(void) {
     u32 n = GetModuleFileNameA(0, g_root, 290); while (n && g_root[n - 1] != '\\') n--; g_root[n] = 0;      /* folder of the program, with the last \ */
     char b[400]; scopy(b, g_root, 300); scopy(b + slen(b), "resistance.log", 40); { char o[400]; scopy(o, g_root, 300); scopy(o + slen(o), "resistance_prev.log", 40); MoveFileExA(b, o, 1); }      /* the last session's log stays as resistance_prev.log */
     log_h = CreateFileA(b, 0x40000000u, 3, 0, 2, 0, 0);
-    void calls_init(void); calls_init(); void on_start(void); on_start(); lg("Resistance: Burning Skies, PC port. %u functions", g_nfuncs);
+    void calls_init(void); calls_init(); void on_start(void); on_start(); { int have(const char *); g_fuzz = have("fuzz.txt"); } lg("Resistance: Burning Skies, PC port. %u functions", g_nfuncs);
     if (!VirtualAlloc((void *)GBASE, 1ULL << 32, 0x2000, 4)) { lg("could not reserve the game's address range, error %u", GetLastError()); ExitProcess(2); }
     AddVectoredExceptionHandler(1, on_fault);
     table = VirtualAlloc(0, (THI - TLO) * 2ULL, 0x3000, 4);

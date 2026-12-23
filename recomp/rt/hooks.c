@@ -409,6 +409,7 @@ HOOK(8101E08E) { const char *k = c->r[1] ? STR(c->r[1]) : "";      /* the menu c
     u32 me = c->r[0];      /* the main menu object (vtable 0x818116xx); 0x81021E14(me, me + 0x14B8) fills menuData.singlePlayer (lastLevelReached = slot +8 ...), as its start-up 0x8101F324 does */
     if (ng_is(k, "mainMenu_transition") || ng_is(k, "singlePlayer_transition")) { extern volatile u64 r_menu_at; r_menu_at = now_us(); lg("[menu] page shown: %s", k); }      /* our own two calls (kernel.c ngpatch): update.h */
     if (ng_is(k, "loadLevel") || ng_is(k, "level") || ng_is(k, "startMP")) { extern volatile u64 r_level_at; r_level_at = now_us(); }      /* the menus are left: no UPDATE NOW (update.h) */
+    { extern int g_fuzz; if (k[0] == 'l' && k[4] == 'L' && k[5] == 'e' && have("fuzzload.txt")) g_fuzz = 1; }      /* loadLevel: test aid, see main.c */
     { static u32 n; if (n++ < 400) lg("[menu] command %s %s", k, c->r[2] ? STR(c->r[2]) : ""); }
     { extern volatile u32 on_mp; if (ng_is(k, "PSNSignIn")) { const char *v = c->r[2] ? STR(c->r[2]) : ""; on_mp = v[0] == '1'; lg("[menu] sign-in %s (%s)", on_mp ? "from the Multiplayer button" : "from the Start screen", v); } else if (ng_is(k, "mainMenu_transition")) on_mp = 0; }
     if (ng_is(k, "leaderboardRequest")) { extern volatile int on_tag_ask; if (!on_tag_ask) on_tag_ask = 3; c->r[1] = 0x81783D70; lg("[gamertag] Change Gamertag chosen"); }
@@ -468,8 +469,22 @@ HOOK(83103E28) { st_note(8, c); }
 HOOK(8112D9F2) { st_note(9, c); }
 HOOK(81130342) { st_note(10, c); }
 /* Stuck loads (Dec 22): seen twice in ~60 test starts (once at the menu, once loading a mission): the main thread waits in 8112B654 (all resources ready?) for ever while
-   every reading thread is idle. Ruled out by measurement: stolen condition signals (0) and an overflow of the ring of finished reads (at most 4 wait). After 8 s in one
+   every reading thread is idle. Cause found and fixed: "THE LOADING FREEZE" below; this recorder stays for anything else. After 8 s in one
    such wait "[stuck]" lists what is not ready: the counts per kind (81F1EBEC), the lists (81F1E680, next at +48) and the reads still out. */
+/* THE LOADING FREEZE (Dec 22; about 1 start in 30, the game waits for ever while every file thread sleeps). An error in Sony's file library (SceFios), which the
+   Vita's fixed thread priorities hide. A scheduler (list at 831336C8; mutex +8, condition +30, count +1070, cursor +1074, index taken +107C) looks through its
+   requests from the cursor on and sleeps when none is ready; whoever makes one ready sets the cursor to 0 and signals. f_83118828 tries a request WITHOUT the lock; if it
+   is not ready it takes the lock again, puts it back (f_831183C6, called at 8311897E) and adds 1 to the cursor. A reset that came in between became 1 that way: the first
+   request, now ready, was never looked at again. Here such a reset is noticed (every reset is followed by a signal under the same lock) and the cursor put to -1,
+   so the library's own + 1 makes it 0. Proof: fuzz runs (random pauses at the thread hand-overs) froze 24 of 24 without this. nofiosfix.txt (read at the start) = off. */
+static struct { u32 q; volatile u32 reset; } fq[8]; static u32 fiosfix_n;
+static volatile u32 *fq_of(u32 q) { for (int i = 0; i < 8; i++) { if (!fq[i].q) { u32 z = 0; __atomic_compare_exchange_n(&fq[i].q, &z, q, 0, 5, 5); } if (fq[i].q == q) return &fq[i].reset; } return 0; }
+HOOK(83118442) { if (c->r[14] == 0x8311886Du) { volatile u32 *p = fq_of(c->r[0]); if (p) *p = 0; } }                /* a request is about to be tried; the lock is held */
+HOOK(8311998E) { u32 k = c->r[0]; for (int i = 0; i < 8 && fq[i].q; i++) if (fq[i].q + 0x30 == k) fq[i].reset = 1; }      /* signal: the cursor was set to 0 just before */
+HOOK(831183C6) {
+    if (c->r[14] != 0x83118983u) return; static int off = -1; if (off < 0) off = have("nofiosfix.txt"); u32 q = c->r[0]; volatile u32 *p = fq_of(q);
+    if (off || !p || !*p || ld_u32(q + 0x1074)) return; st_u32(q + 0x1074, 0xFFFFFFFFu); if (fiosfix_n++ < 20) lg("[fios] a finished file request would have been skipped (%u)", fiosfix_n);
+}
 static u64 sk_t0; static int sk_said;
 HOOK(8112FD2A) { sk_t0 = c->r[0] ? 0 : now_us(); }
 HOOK(8112FAAE) {
