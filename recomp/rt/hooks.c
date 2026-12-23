@@ -7,9 +7,9 @@ extern volatile u8 r_keys[256]; extern volatile s32 r_mouse[3]; extern u32 g_fra
 int in_pressed(u32 key);
 
 /* Movies: the player's state is at 818C10D8 (3, 4 = playing), its flags at 818C10DC (2 = repeats), the open movie at 81860484 (+8 frames in all, +C this frame).
-   Space, Enter, Esc or a click puts it on its last frame, so that it ends the usual way. A key has to go down while the movie runs. */
+   Space, Enter, Esc, a click or the controller's A, B, START (Dec 23, user: "i cant skip cutscenes on controller") puts it on its last frame, so that it ends the usual way. A key has to go down while the movie runs. */
 HOOK(810E02F6) {
-    static u32 movie, held; u32 st = ld_u32(0x818C10D8), m = ld_u32(0x81860484), down = in_pressed(0x20) || in_pressed(0x0D) || in_pressed(0x1B) || r_mouse[2];
+    static u32 movie, held; u32 st = ld_u32(0x818C10D8), m = ld_u32(0x81860484), down = in_pressed(0x20) || in_pressed(0x0D) || in_pressed(0x1B) || r_mouse[2] || (in_pad_now() & 0x3010);
     if ((st != 3 && st != 4) || !m || ld_u32(0x818C10DC) & 2) { movie = 0; return; }
     if (movie != m) { movie = m; held = 1; } if (!down) held = 0; if (!down || held || ld_u32(m + 12) < 10) return;
     if (ld_u32(m + 12) < ld_u32(m + 8)) { lg("movie skipped at picture %u of %u", ld_u32(m + 12), ld_u32(m + 8)); st_u32(m + 12, ld_u32(m + 8)); } held = 1;

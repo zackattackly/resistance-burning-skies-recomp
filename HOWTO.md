@@ -60,6 +60,7 @@ Plug in an Xbox or PlayStation controller, or connect it with Bluetooth. You can
 | Look over cover, lean | D-pad up, left, right | D-pad up, left, right |
 | Grey Tech | View | Share |
 | Pause | Menu | Options |
+| Skip a movie | A, B or Menu | Cross, Circle or Options |
 
 On the weapon wheel, point either stick at the weapon and let go of the button. On the Grey Tech screen, A opens the cube, the D-pad or a stick turns it, A unlocks the upgrade, and LB / RB change the weapon.
 
