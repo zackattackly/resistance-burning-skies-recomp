@@ -56,7 +56,7 @@ I(sceAppUtilSaveDataDataSave) {
         else ok = put_file(d, G(buf), size);
         lg("save: %s, %u bytes at %u: %s", STR(ld_u32(item)), size, off, ok ? "written" : "FAILED"); if (!ok) RET(0x80100640); total += size;
     }
-    if (slot && ld_u32(slot + 4)) { static u8 b[0x34C]; memcpy(b, G(ld_u32(slot + 4)), sizeof b); slot_name(ld_u32(slot), d); put_file(d, b, sizeof b); } if (A(4)) st_u32(A(4), 0); RET(0);
+    if (slot && ld_u32(slot + 4)) { static u8 b[0x34C]; memcpy(b, G(ld_u32(slot + 4)), sizeof b); slot_name(ld_u32(slot), d); put_file(d, b, sizeof b); } { void ng_capture(void); ng_capture(); } if (A(4)) st_u32(A(4), 0); RET(0);
 }
 I(sceAppUtilSaveDataSlotGetParam) {
     char d[340]; slot_name(A(0), d); HANDLE h = CreateFileA(d, 0x80000000u, 3, 0, 3, 0, 0); if (h == (HANDLE)-1) RET(0x80100641); u32 n = 0; ReadFile(h, G(A(1)), 0x34C, &n, 0); CloseHandle(h); lg("save: slot %u is there", A(0)); RET(n == 0x34C ? 0 : 0x80100641);

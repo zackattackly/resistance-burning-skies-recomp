@@ -378,6 +378,17 @@ static int ng_load(CPU *c, int ngp) {
     if (g_ngp_fresh && sl) { st_u32(sl + 8, 0); st_u32(sl + 0x14, 0); lg("[ngplus] no New Game+ campaign started yet: last level and checkpoint of the copy set to 0 (the page shows New Game, Load Level)"); }      /* only these two (8115DC74): the slot also holds which weapons were found (Dec 21: clearing all of it gave no axe and empty weapons) */
     st = ng_stats(); lg("[ngplus] now %s (%s): Grey Tech %d -> %d, campaign level %u -> %u", ngp ? "New Game+" : "the normal campaign", d, (s32)gt0, st ? (s32)ld_u32(st) : -1, lv0, sl ? ld_u32(sl + 8) : 0); return 1;
 }
+/* An install made from a VPK has no ng_template\ (it is game data, so the download does not hold it): it is copied from the game's own first save. The game writes one when it
+   finds none, before anything was played; level.dat then has no checkpoint (2 bytes that are not 0; a played one has ~34,000). Called by misc.c after each save. */
+void ng_capture(void) {
+    static int done; if (done || g_ngp_live) return; char q[400]; scopy(q, g_root, 300); scopy(q + slen(q), "ng_template\\savedata0\\profile.dat", 60);
+    if (GetFileAttributesA(q) != 0xFFFFFFFF) { done = 1; return; } u32 g = gmem(0x20000, 64, 0), k = 0; if (!g) return; const char *d = ng_dir(0);
+    if (ng_file(d, "level.dat", g, 0) && ng_file(d, "profile.dat", g + 0x10000, 0)) {
+        for (u32 i = 0; i < 0x10000; i++) k += *(u8 *)G(g + i) != 0;
+        if (k < 16) { done = ng_file("ng_template", "level.dat", g, 1) && ng_file("ng_template", "profile.dat", g + 0x10000, 1); lg("[newgame] the game's fresh save kept as ng_template (%s)", done ? "ok" : "FAILED"); }
+        else { done = 1; lg("[newgame] no ng_template, and this save was already played (%u): New Game and New Game + can't start fresh", k); } }
+    gmem_free(g, 0x20000);
+}
 /* Single Player "New Game" (Dec 21, user: always there, with a warning that all weapon upgrades and progress are lost): after Yes (fscommand "newGamePlus",
    normal campaign only) the normal save is backed up to save_before_newgame_N\, and the game's own brand-new save (ng_template\, made by the game when it
    found no save) is read in place of it like a New Game+ switch; Grey Tech (statistics 6 and 7) set to 0. The game then asks the difficulty and starts mission 1,

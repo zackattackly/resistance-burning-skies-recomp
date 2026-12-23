@@ -6,7 +6,7 @@ This is Resistance: Burning Skies running as a normal Windows program, with no e
 
 - Windows 10 or 11 (64-bit), a processor from about 2013 or later (AVX2), and a graphics card with OpenGL 4.5
 - 5 GB of free space, and internet the first time
-- The **Resistance game files** folder, made from your own copy of the game (PCSA00008 with its update)
+- Your own copy of the game: the US version (PCSA00008) with update 1.02, as a VPK file or the folder it was unpacked to. A **Resistance game files** folder works too
 - The free LLVM compiler. The installer offers to install it if it is missing
 
 ## Install
@@ -14,7 +14,7 @@ This is Resistance: Burning Skies running as a normal Windows program, with no e
 1. Unpack `ResistanceRecomp.zip`.
 2. Double-click `Install.bat`.
 3. Press Enter to use the folder it suggests, or type another one.
-4. If it does not find your **Resistance game files** folder by itself, pick it.
+4. If it asks for the game, type V to pick a VPK file or F to pick a folder. If your copy does not have the update in it, the installer asks for that next.
 5. Wait while it makes the game. This takes several minutes the first time.
 6. Start **Resistance Burning Skies** from the desktop or the Windows Start menu.
 
@@ -68,7 +68,8 @@ Click it or press U. The game closes, downloads the update, makes the new versio
 
 ## Fix common problems
 
-- **It says the game files are not from the right version:** the port only works with PCSA00008 and its update.
+- **It says the game files are not from the right version:** the port only works with PCSA00008 and update 1.02.
+- **It says the files are still locked:** the installer can't open files that still have the Vita's copy protection. It needs an unlocked copy of your game, as in a VPK.
 - **The game could not be made:** open `elf\make_log.txt` in the install folder. The last lines say which step stopped.
 - **The update did not work:** open `update_log.txt` in the install folder, then try again later.
 - **No music or voices:** the folder `recomp\run\ffmpeg` is missing. Run the installer again.

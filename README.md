@@ -466,3 +466,12 @@ New Game resets them at all).
 - How it was found: 400 normal starts did not freeze once. fuzz.txt (random pauses around every kernel object call, main.c fz) froze every start; fuzzload.txt = only from
   the loading of a level on. Use these for any rare hang. Ruled out on the way: the request queues at 8197E62C (other threads use them only once a mission runs), stolen
   condition signals, ldrex/strex lists.
+
+## Dec 22: installing from a VPK (user: "make the installer accept your friend's VPK files directly")
+- `tools\gamefiles.py` (in the download; standard library only) looks at a .vpk / .zip / folder, or the game and the update separately, and makes `game\updated` and `elf\*.elf`.
+  It only unpacks programs that are not encrypted (VPK dumps); encrypted ones (NoNpDrm folders, `original dump`) are refused on purpose: no keys go into the download.
+  Each program's segments are compared by SHA-256 with version 1.02 and written with fixed offsets, so the result is byte-identical to our own elf files.
+- `dist\install.ps1`: Python comes first now (it reads the VPK), then the game files: -GameFiles takes "game.vpk|update.vpk" too. The icon is made from the game's icon0.png.
+- `ng_template` is no longer needed from outside: hooks.c ng_capture (called after each save) copies the game's own first save when nothing was played yet (level.dat almost empty).
+  An install with a played save and no template can't get one. `hd\` (sharper HUD pictures) stays optional and is missing in a VPK install.
+- Tests: scratch script mkvpk.py packed test VPKs from our files (plain SELFs, compressed and not). A real dump tool's VPK has not been tried.
