@@ -29,7 +29,8 @@ static int upd_menu(void) {      /* on the pages one can click: not in the intro
 static int upd_hit(s32 x, s32 y) { return !testing && upd_box[2] && x >= upd_box[0] && x < upd_box[2] && y >= upd_box[1] && y < upd_box[3]; }
 static void upd_go(void) {      /* update.bat in the port's folder starts update.ps1, which waits until the game has closed */
     char d[400]; u8 si[104] = { 0 }; HANDLE pi[3] = { 0 }; *(u32 *)si = 104; scopy(d, g_root, 300); u32 n = slen(d); for (int k = 0; k < 3; ) { if (!n) return; if (d[--n] == '\\') k++; } d[n] = 0;      /* <folder>\recomp\run\ -> <folder> */
-    char c[] = "cmd.exe /c update.bat"; int ok = CreateProcessA(0, c, 0, 0, 0, 0x08000000, 0, d, si, pi); lg("[update] UPDATE NOW pressed: %s", ok ? "the updater started, the game closes" : "the updater could not be started"); if (ok) closing = 1;
+    /* .\ because with NoDefaultCurrentDirectoryInExePath set, cmd does not look in the current folder */
+    char c[] = "cmd.exe /c .\\update.bat"; int ok = CreateProcessA(0, c, 0, 0, 0, 0x08000000, 0, d, si, pi); lg("[update] UPDATE NOW pressed: %s", ok ? "the updater started, the game closes" : "the updater could not be started"); if (ok) closing = 1;
 }
 /* Bottom right of the menus: this version's number, and above it the button when there is a newer one */
 static void upd_draw(s32 W, s32 H) {
