@@ -52,7 +52,7 @@ Single Player asks which game you want:
 2. Pick **Matchmaking**, then a mode and a game size. You join a game that is waiting for players, or start a new one that others can join.
 3. Vote for a map. The match starts when at least 2 players are there, up to 8 can play.
 
-Everyone needs the same version of the port. To meet a friend, both pick the same mode and size.
+Everyone needs the same version of the port. To meet a friend, both pick Matchmaking at about the same time. If nobody waits in the mode and size you picked, you join any open game instead.
 
 To change your name later, pick **Change Gamertag** in the multiplayer menu.
 
