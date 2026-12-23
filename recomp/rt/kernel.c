@@ -250,6 +250,15 @@ static void menu_patch(OBJ *o, u64 off, u32 buf, u32 n) {
    the game fscommand("lala(", target) in place of its debug trace; hooks.c 811E486E opens the key binding panel for target List_Flip, whose label
    keytext.h renames "Key Bindings". nokeymenu.txt = the game's menu. */
 static const struct { const char *f; u32 at; u8 n; const char *was, *is; } kpatch[] = {
+    /* The save messages (Error.gfx) and the online agreement (EULA.gfx) draw the cross / circle as a symbol of its own beside the text: none (), the key stands in the text (keytext.h SYS_OK ...) */
+    { "error.gfx", 0x1B23, 2, "2c57", "2c01" },
+    { "error.gfx", 0x1B30, 2, "2c59", "2c01" },
+    { "error.gfx", 0x1B3B, 2, "2c59", "2c01" },
+    { "error.gfx", 0x1B48, 2, "2c57", "2c01" },
+    { "eula.gfx", 0x2F6A, 3, "2c9d01", "2c0302" },
+    { "eula.gfx", 0x2F78, 3, "2c9f01", "2c0302" },
+    { "eula.gfx", 0x2F84, 3, "2c9f01", "2c0302" },
+    { "eula.gfx", 0x2F92, 3, "2c9d01", "2c0302" },
     { "menu_main.gfx", 0x14DE8, 29, "d0669e05121500005dc806d066a3052caf0ca0d1a02ccb09a04fc80601", "5dd5062caf0cd14fd50602020202020202020202020202020202020202" },
     { "menu_pause_sp.gfx", 0x9FA6, 29, "d066f502121500005d8804d066fa022cc506a0d1a02c8504a04f880401", "5d94042cc506d14f940402020202020202020202020202020202020202" },
     { "menu_pause_mp.gfx", 0x8F26, 29, "d066e402121500005dfa03d066e9022cf405a0d1a02c8105a04ffa0301", "5dfd032cf405d14ffd0302020202020202020202020202020202020202" },

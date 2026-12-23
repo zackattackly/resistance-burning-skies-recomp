@@ -426,6 +426,7 @@ New Game resets them at all).
   updatetest.txt = button always shown, noupdate.txt = off. Tests use save_test: an empty one stops at "There is no saved data" (copy a save into it).
 - Antivirus measures as in the Brute Force port: build.ps1 gives the program version details, an asInvoker manifest and the icon (app.rc, llvm-rc), waits up to 20 s for a file an antivirus holds; the game itself starts no hidden PowerShell.
   Defender's scan of the program: no threats. The program is not signed, so this cannot rule out a false alarm.
+- Save messages ("There is no saved data") and the online agreement: the cross / circle was a separate symbol (Error.gfx, EULA.gfx Button.setLabel); kpatch empties it, keytext.h SYS_OK ... write "Enter OK" (seen; the agreement page not).
 - tools\shortcuts.ps1 points the desktop and Start menu shortcuts at the installed game (run it from a real terminal). Since Dec 22 the user plays the installed copy; its saves were copied from here.
 - Tested with the real files: a fresh install (translated code, shaders and image identical to this folder's), an update, and an update that does not compile (undone, save untouched). Button and version seen in pictures of test runs. NOT yet seen: an update from the real server,
   and the installer's own Python download (the test used a copy of this PC's Python).

@@ -42,6 +42,7 @@ static const char *const kt_full[][2] = {
     { "UI_NAVHELP_INTEL_BUTONS2", "Arrows Scroll the document   Backspace Previous Menu" },
     { "UI_NAVHELP_INTEL_SC_BUTONS2", "Arrows Scroll the document   Esc Return to Game" },
     { "UI_NAVHELP_CREDITS_BUTTONS2", "Backspace Exit Credits" },
+    { "SYS_OK", "Enter OK" }, { "SYS_RETRY", "Enter Retry" }, { "SYS_CANCEL", "Backspace Cancel" }, { "UI_EULA_ACCEPT", "Enter Accept" }, { "UI_EULA_DECLINE", "Backspace Decline" },      /* Error.gfx, EULA.gfx (kernel.c kpatch) */
     { "UI_DIALOUGE_LABEL_OK", "Enter OK" }, { "UI_DIALOGUE_LABEL_YES", "Enter Yes" }, { "UI_DIALOGUE_LABEL_NO", "Backspace No" },
     { "UI_DIALOGUE_LABEL_ACCEPT", "Enter Accept" }, { "UI_DIALOGUE_LABEL_CANCEL", "Backspace Cancel" },
     { "UI_DIALOUGE_LABEL_OK2", "Enter OK" }, { "UI_DIALOGUE_LABEL_YES2", "Enter Yes" }, { "UI_DIALOGUE_LABEL_NO2", "Backspace No" },
