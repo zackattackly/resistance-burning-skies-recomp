@@ -25,6 +25,13 @@ static void sens_load(void) { if (sens_ok) return; sens_ok = 1; char p[400], b[6
     int i = 0; for (char *q = b; *q && i < 2;) { if (*q >= '0' && *q <= '9') { int v = 0; while (*q >= '0' && *q <= '9' && v < 1000) v = v * 10 + *q++ - '0'; sens_v[i++] = v > 100 ? 100 : v; } else if (*q == '-') { i++; q++; while (*q >= '0' && *q <= '9') q++; } else q++; } lg("[sens] ads %d, scope %d (-1 = as Look)", sens_v[0], sens_v[1]); }
 volatile int in_mpmenu; static void sens_save(void) { if (!sens_dirty) return; sens_dirty = 0; char p[400], b[64]; int n = 0; for (int i = 0; i < 2; i++) { int v = sens_v[i]; if (v < 0) { b[n++] = '-'; b[n++] = '1'; } else { if (v > 99) b[n++] = (char)('0' + v / 100); if (v > 9) b[n++] = (char)('0' + v / 10 % 10); b[n++] = (char)('0' + v % 10); } b[n++] = i ? '\n' : ' '; }
     u32 w; HANDLE h = CreateFileA(sens_path(p), 0x40000000u, 0, 0, 2, 0x80, 0); if (h != (HANDLE)-1) { WriteFile(h, b, n, &w, 0); CloseHandle(h); } lg("[sens] saved: ads %d, scope %d", sens_v[0], sens_v[1]); }
+/* The controller has its own three (Look, ADS, Scope; Dec 23, the user), set on the Button Layout page (padpage.h), kept in padsens.txt: 0-100, 50 = the game's middle */
+int in_psens[3] = { 50, 50, 50 }; static int psens_ok;
+static void psens_load(void) { if (psens_ok) return; psens_ok = 1; char p[400], b[64] = { 0 }; u32 n = 0; scopy(p, g_root, 300); scopy(p + slen(p), "padsens.txt", 40); HANDLE h = CreateFileA(p, 0x80000000u, 3, 0, 3, 0, 0); if (h == (HANDLE)-1) return; ReadFile(h, b, 60, &n, 0); CloseHandle(h);
+    int i = 0; for (char *q = b; *q && i < 3;) if (*q >= '0' && *q <= '9') { int v = 0; while (*q >= '0' && *q <= '9' && v < 1000) v = v * 10 + *q++ - '0'; in_psens[i++] = v > 100 ? 100 : v; } else q++; }
+void in_psens_load(void) { psens_load(); }
+void in_psens_save(void) { char p[400], b[64]; u32 n = 0, w; for (int i = 0; i < 3; i++) { int v = in_psens[i]; if (v > 99) b[n++] = '1'; if (v > 9) b[n++] = (char)('0' + v / 10 % 10); b[n++] = (char)('0' + v % 10); b[n++] = i < 2 ? ' ' : '\n'; }
+    scopy(p, g_root, 300); scopy(p + slen(p), "padsens.txt", 40); HANDLE h = CreateFileA(p, 0x40000000u, 0, 0, 2, 0x80, 0); if (h != (HANDLE)-1) { WriteFile(h, b, n, &w, 0); CloseHandle(h); } lg("[sens] controller: look %d, ads %d, scope %d", in_psens[0], in_psens[1], in_psens[2]); }
 static int sens_mode(void) { return now_us() - in_scope_at < 150000 ? 2 : in_aiming() ? 1 : 0; }
 static float sens_now(int m, float look) { sens_load(); return m && sens_v[m - 1] >= 0 ? sens_v[m - 1] * 0.01f : look; }
 static void sens_back(void) { if (sens_at) { st_u32(sens_at, sens_was); sens_at = 0; } }
@@ -35,8 +42,8 @@ static int sens_cmd(const char *k, const char *a) {      /* a slider of ours was
 }
 HOOK(8102E67E) { static u32 last; if (c->v.f[0] < 0.3f) return; if (last != c->r[2]) { last = c->r[2]; static int n; if (n < 30) n++, lg("[sens] scope picture %x", c->r[2]); } in_scope_at = now_us(); }
 static void sens_look(CPU *c) {
-    sens_back(); int m = sens_mode(); { static int was = -1, n; if (m != was && n < 60) n++, lg("[sens] %s", m == 2 ? "scope" : m ? "aiming" : "look"); was = m; } if (!m) return; CPU k = *c; guest_call(c, 0x8115E0A1); c->r[1] = 0; guest_call(c, 0x8115E125); u32 pr = c->r[0]; *c = k; if (!gmem_ok(pr, 0x340)) return;
-    u32 w = ld_u32(pr + 0x330); float f; memcpy(&f, &w, 4); float e = sens_now(m, f); if (e != f) { sens_at = pr + 0x330; sens_was = w; memcpy(&w, &e, 4); st_u32(sens_at, w); }
+    sens_back(); int m = sens_mode(); { static int was = -1, n; if (m != was && n < 60) n++, lg("[sens] %s", m == 2 ? "scope" : m ? "aiming" : "look"); was = m; } psens_load(); CPU k = *c; guest_call(c, 0x8115E0A1); c->r[1] = 0; guest_call(c, 0x8115E125); u32 pr = c->r[0]; *c = k; if (!gmem_ok(pr, 0x340)) return;
+    u32 w = ld_u32(pr + 0x330); float f; memcpy(&f, &w, 4); float e = in_psens[m] * 0.01f; if (e != f) { sens_at = pr + 0x330; sens_was = w; memcpy(&w, &e, 4); st_u32(sens_at, w); }
 }
 HOOK(81020F62) {
     u32 mv = ld_u32(c->r[0] + 4); if (!mv) return; sens_load(); sens_back(); const char *path = STR(c->r[1]); u32 pl = slen(path); if (pl > 150) return; CPU k = *c;
@@ -69,7 +76,7 @@ HOOK(8111FD36) {
     lg("start switches: '%s' instead of '%s'", b, (char *)G(c->r[0])); memcpy(G(c->r[0]), b, l + 1);
 }
 HOOK(8118AF3E) {
-    if (sens_dirty && !in_mpmenu) sens_save();      /* the menu was left with Esc */ sens_back(); u32 o = c->r[0]; float x, y; if (!in_look_at) lg("the player can look around"); int first = now_us() - in_look_at > 200000; in_look_at = now_us(); in_mouse(&x, &y);
+    if (sens_dirty && !in_mpmenu) sens_save();      /* the menu was left with Esc */ sens_back(); u32 o = c->r[0]; float x, y; if (!in_look_at) lg("the player can look around"); int first = now_us() - in_look_at > 200000; in_look_at = now_us(); in_mouse(&x, &y); { static int on = -1; static u32 k; if (on < 0) on = have("sticklog.txt"); if (on && k < 4000) k++, lg("[turn] %llu us heading %f pitch %f", now_us(), flt(o + 16), flt(o + 8)); }
     { static float lp, lh; static u32 n, ch, fl, nl; static float ld; static u64 t0; extern volatile int r_caught; float p = flt(o + 8), hd = flt(o + 16), d = (p - lp) + (hd - lh); n++;      /* (Dec 20) the shake: does the view turn without mouse input? */
       { static u64 lt; static u32 sh[5]; u64 t = now_us(); if (lt) { u64 dd = t - lt; sh[dd < 12000 ? 0 : dd < 15000 ? 1 : dd < 19000 ? 2 : dd < 30000 ? 3 : 4]++; } lt = t; if (n == 1) memset(sh, 0, sizeof sh); if (now_us() - t0 > 4990000 && t0) lg("[steps] game steps: gaps under 12 ms %u, 12-15 %u, 15-19 %u, 19-30 %u, over 30 %u", sh[0], sh[1], sh[2], sh[3], sh[4]); }
       if (x == 0 && y == 0 && (p != lp || hd != lh)) { ch++; if ((d > 0 && ld < 0) || (d < 0 && ld > 0)) fl++; ld = d; } lp = p; lh = hd;
@@ -96,6 +103,8 @@ HOOK(8109F30A) { u32 w = c->r[0]; drag(w, 1, w + 0x17C, w + 0x180); }
    and 810A63B0's weapon is made the axe for that call. Log "[axe]". */
 volatile int in_axe_req; static u32 g_hudfs; static int g_axe_force;
 HOOK(810116CC) { g_hudfs = c->r[0]; }
+void kt_ask(CPU *c);      /* kernel.c: the game asks for a text by its key; ours name the keys or the controller's buttons */
+HOOK(8130E534) { kt_ask(c); }
 static u32 g_force_w = 1;
 HOOK(810A63B0) { if (g_axe_force) { lg("[axe] weapon %d -> %u", c->r[2], g_force_w); c->r[2] = g_force_w; g_axe_force = 2; } }
 /* in_axe_req 2 = scroll down: the next gun the player owns, in the wheel's order (slots: weapons 3 2 5 6 8 4 0 7; the axe 1 is left out). Current weapon = 810A8276(obj, player, 0)

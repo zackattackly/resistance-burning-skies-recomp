@@ -103,7 +103,7 @@ static const char *const kt_full[][2] = {
     { "UI_TUT_BD_STAND", "Press {crouch} to stand up from crouch" },
     { "UI_TUT_BD_COVERLR", "Press {leanleft} or {leanright} to lean out of cover or hold {zoom} to<br>autopeek in ironsights." },
     { "UI_TUT_BD_COVERH_USE", "Press {leanleft} or {leanright} to lean left or right at the edge of cover, or hold {zoom} to autopeek in ironsights.<br>" },
-    { "UI_TUT_BD_WEAPONWHEEL", "Hold {weapon} to open the weapon wheel. <br><br>Use {forward} {left} {back} {right} to select a weapon, or turn the mouse wheel to switch weapons." },
+    { "UI_TUT_BD_WEAPONWHEEL", "Hold {weapon} to open the weapon wheel. <br><br>Use {forward} {left} {back} {right} to select a weapon, or tap {weapon} to swap to the previous weapon." },
     { "UI_TUT_BD_BULLSEYE", "Hold {zoom} to zoom. <br><br>Press {fire} to fire.<br><br>(press {jump} to close)" },
     { "UI_TUT_BD_CARBINESECONDARY", "Hold {fire2} to fire a carbine grenade.<br>" },
     { "UI_TUT_BD_AUGERSECONDARY", "Press {fire2} to deploy an Auger shield.  Auger shields block all projectiles except Auger bolts." },
@@ -116,6 +116,15 @@ static const char *const kt_full[][2] = {
     { "UI_TUT_HD_GT_SELECT", "To enter the Gray Tech Wheel, select the Gray Tech object in the center of the Weapon Wheel.<br><br>Press {graytech} to go straight to the Gray Tech Wheel anytime." },
     { "UI_TUT_BD_GT_UPGRADED", "Click the back button or press Backspace to exit." },
     { "UI_TUT_BD_GT_UPGRADE", "Drag with the mouse to rotate the Gray Tech until the upgrade you want is selected. <br><br>Click the Gray Tech to select an upgrade." },
+};
+/* Lines whose controller version is more than other button names (kernel.c kt_pad: {name} = the controller's button, Enter / Backspace / Esc / Arrows become its buttons) */
+static const char *const kt_padtext[][2] = {
+    { "UI_NAVHELP_MAIN_TOUCH", " " }, { "UI_NAVHELP_LIST_TOUCH", " " }, { "UI_NAVHELP_COVERFLOW_TOUCH", " " }, { "UI_NAVHELP_OPTIONS_TOUCH", " " }, { "UI_NAVHELP_PAUSE_SP_TOUCH", " " }, { "UI_NAVHELP_PAUSE_MP_TOUCH", " " },
+    { "UI_NAVHELP_LIST_SCROLL_TOUCH", " " }, { "UI_NAVHELP_INTEL_TOUCH", " " }, { "UI_NAVHELP_INTEL_SC_TOUCH", " " },
+    { "UI_CONTROLS_STICK_R", "Right stick  Look" }, { "UI_CONTROLS_SPRINT_DESCRIPTION", "Press {sprint} while moving forward to sprint." }, { "UI_TUT_BD_SPRINT_TUT", "Press {sprint} while moving forward to sprint." },
+    { "UI_TUT_BD_GRENADEDRAG", "Hold {grenade}, aim with the right stick and let go for a Targeted Throw." },
+    { "UI_TUT_BD_WEAPONWHEEL", "Hold {weapon} to open the weapon wheel. <br><br>Use {forward} {left} {back} {right} to select a weapon." },
+    { "UI_TUT_BD_GT_UPGRADED", "Press Backspace to exit." },
 };
 static const char *const kt_part[][3] = {
     { "UI_TUT_BD_GT_WHEEL", "touch the Gray Tech on the front touchscreen", "click the Gray Tech" },

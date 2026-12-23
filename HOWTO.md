@@ -29,7 +29,8 @@ Keep the game files private. They are the game itself, so don't upload or share 
 | Weapon ability | Middle mouse button or X |
 | Reload | R |
 | Use | F |
-| Switch weapon | 1 or mouse wheel |
+| Swap to the previous weapon | 1 or mouse wheel |
+| Weapon wheel (all weapons) | Hold 1 |
 | Axe attack / axe in hand | V / 2 |
 | Grenade / hedgehog | G / H |
 | Jump / crouch | Space / C |
@@ -40,6 +41,29 @@ Keep the game files private. They are the game itself, so don't upload or share 
 | Key Bindings / Graphics | F1 / F2 |
 | Performance numbers | F3 |
 | Full screen on or off | F11 |
+
+### Controller
+
+Plug in an Xbox or PlayStation controller, or connect it with Bluetooth. You can switch between it and the keyboard at any time: the game's hints show the buttons of whichever you used last.
+
+| Action | Xbox | PlayStation |
+| --- | --- | --- |
+| Move / look | Left / right stick | Left / right stick |
+| Fire / aim | RT / LT | R2 / L2 |
+| Weapon ability | Right stick click | R3 |
+| Reload, use, touch prompt | X | Square |
+| Swap weapon / weapon wheel | Y / hold Y | Triangle / hold Triangle |
+| Axe attack | RB | R1 |
+| Grenade / hedgehog | LB / D-pad down | L1 / D-pad down |
+| Jump / crouch | A / B | Cross / Circle |
+| Sprint | Left stick click | L3 |
+| Look over cover, lean | D-pad up, left, right | D-pad up, left, right |
+| Grey Tech | View | Share |
+| Pause | Menu | Options |
+
+On the weapon wheel, point either stick at the weapon and let go of the button. On the Grey Tech screen, A opens the cube, the D-pad or a stick turns it, A unlocks the upgrade, and LB / RB change the weapon.
+
+To change the buttons, open **Options > Key Bindings** and go one page to the right (RB / R1, or click **Controller**). The controller's own Look, ADS and Scope sensitivity sliders are on the same page.
 
 To change how fast the mouse turns, open **Options > Control Options**. Look, ADS (aiming down sights) and Scope each have their own slider. The pause menu has the same options, also in online matches.
 

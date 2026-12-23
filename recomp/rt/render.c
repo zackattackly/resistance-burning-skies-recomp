@@ -196,7 +196,7 @@ void r_draw(u32 prim, u32 ifmt, u32 idx, u32 count, u32 streams) {
           if (nl++ < 2) lg("[ambient] upgrade cube: white was %u / 1000 after the exposure pass, brightened to %u %%", (u32)(w * 1000), (u32)(g * 100));
           for (u32 r = 0; r < 3; r++) { u32 q = fub + 16 + 8 * r; st_u32(q, f_half(h[8 + 4 * r] * g) | f_half(h[9 + 4 * r] * g) << 16); st_u32(q + 4, f_half(h[10 + 4 * r] * g) | (ld_u32(q + 4) & 0xFFFF0000u)); } } lit = 0; }
       else if (sh[fs].hash == 0xA5D36D7Fu) { int was = cube, z = 1; cube = 0; if (was && !off && fub && gmem_ok(fub, 80)) { for (u32 i = 8; i < 20; i++) if (ld_u32(fub + 4 * i)) z = 0;
-          if (z) { lit = 1; static const float dir[6] = { 0.45f, 0.45f, 0.25f, 0.8f, 0.7f, 0.2f }; static u32 nl; if (nl++ < 2) lg("[ambient] upgrade cube: steady light in place of the game's zero");
+          if (z) { lit = 1; { extern volatile u64 r_cube_at; r_cube_at = now_us(); }      /* input.c cube_finger */ static const float dir[6] = { 0.45f, 0.45f, 0.25f, 0.8f, 0.7f, 0.2f }; static u32 nl; if (nl++ < 2) lg("[ambient] upgrade cube: steady light in place of the game's zero");
               for (u32 i = 0; i < 6; i++) { union { float f; u32 u; } v; v.f = dir[i] * k * (glow ? 0.75f : 1); u32 h = v.f <= 0 ? 0 : ((v.u >> 23) - 112) << 10 | (v.u >> 13 & 1023); st_u32(fub + 32 + 8 * i, h | h << 16); st_u32(fub + 36 + 8 * i, h); } } } } }
     ub(vub, sh[vs].umax ? sh[vs].umax : 4, d->uoff); ub(fub, sh[fs].umax ? sh[fs].umax : 4, d->uoff + 1);
     { extern u32 r_qlog; static u32 ql, nl; if (r_qlog != ql) ql = r_qlog, nl = 0; if (ql && nl < 24 && (sh[fs].hash == 0xA5D36D7Fu || sh[fs].hash == 0x68EB8977u || sh[fs].hash == 0xB3240B23u || sh[fs].hash == 0xE0EC4F79u) && fub) { nl++; char b[400]; u32 k = 0;      /* Dec 21: the ambient light's values (upgrade cube black) */
@@ -392,7 +392,13 @@ enum { HASH_TOUCH_BUTTON = 0xB4D08019u, HASH_TOUCH_EDGE = 0x0C2424B0u, HASH_AXE_
    known by the place, in both teams' versions. Nothing else of the HUD is that big there (the campaign's layout is the same file). */
 static int axe_place(const float *b) { return b[0] > 885 && b[0] < 915 && b[1] > 342 && b[1] < 372 && b[2] > 56 && b[2] < 144 && b[3] > 56 && b[3] < 144; }
 static int keep_axe(void) { static int k = -1; if (k < 0) k = exists("axebutton.txt"); return k; }
-static float e_cover(float x, float y, float cx, float cy, float s) {          /* 0..1: how much of the pixel (x, y) the letter E covers; s = its height */
+/* Dec 23 (user: "i want the e prompt to be square"): with the controller in use the sign is its button (input.c in_pad[B_TOUCH]): the PlayStation's four signs drawn here, other names in the game's font.
+   sg_now = what is shown (0 = E); a change makes the two pictures again (sg_check, once a frame). */
+static u32 sg_now; static u8 sg_mask[128 * 128];
+static float sg_seg(float x, float y, float ax, float ay, float bx, float by) { float px = x - ax, py = y - ay, dx = bx - ax, dy = by - ay, h = (px * dx + py * dy) / (dx * dx + dy * dy); h = h < 0 ? 0 : h > 1 ? 1 : h; px -= dx * h; py -= dy * h; return px * px + py * py; }
+static void sg_make(void);
+static float e_cover(float x, float y, float cx, float cy, float s) {
+    if (sg_now) { float a = 0, k = 128 / (s * 1.25f); for (int j = 0; j < 4; j++) for (int i = 0; i < 4; i++) { s32 u = (s32)((x + (i + 0.5f) / 4 - cx) * k + 64), v = (s32)((y + (j + 0.5f) / 4 - cy) * k + 64); if (u >= 0 && v >= 0 && u < 128 && v < 128) a += sg_mask[v * 128 + u]; } return a / (16 * 255.0f); }          /* 0..1: how much of the pixel (x, y) the letter E covers; s = its height */
     float a = 0; for (int j = 0; j < 4; j++) for (int i = 0; i < 4; i++) {
         float u = (x + (i + 0.5f) / 4 - cx) / s + 0.36f, v = (y + (j + 0.5f) / 4 - cy) / s + 0.5f, k = 0.2f;      /* u 0..0.72 wide, v 0..1 high, k = stroke */
         int in = u >= 0 && u <= 0.72f && v >= 0 && v <= 1 && (u <= k || v <= k || v >= 1 - k || (v >= 0.5f - k / 2 && v <= 0.5f + k / 2 && u <= 0.64f));
@@ -456,7 +462,12 @@ static u32 stg_put(const void *src, u32 n) {      /* returns the offset in the r
 static void stg_fence(void) { if (stg_off || !stg_mem) return; if (stg_b - stg_a == 512) { glClientWaitSync(stg_fe[stg_a % 512].f, 1, ~0ull); glDeleteSync(stg_fe[stg_a % 512].f); stg_a++; } stg_fe[stg_b % 512].f = glFenceSync(0x9117, 0); stg_fe[stg_b % 512].end = stg_used; stg_b++; }
 static int testing;      /* timelimit.txt: a test window takes no keys and no mouse from the player */
 static u32 g_lasthash;      /* the content hash of the memory picture texture() returned last (0: none) */
+static void sg_check(void) {
+    static u32 last = ~0u; if (frame == last) return; last = frame; u32 s = in_dev && in_pad[B_TOUCH] ? in_pad[B_TOUCH] | (u32)in_pad_ps() << 16 : 0; if (s == sg_now) return; sg_now = s; sg_make(); lg("[prompt] the touch sign is now %x", s);
+    for (u32 i = 1; i <= ntx; i++) if (tx[i].hash == HASH_TOUCH_BUTTON || tx[i].hash == HASH_TOUCH_EDGE) tx[i].hash ^= 1; for (u32 i = 0; i < 192; i++) if (tce[i].h == HASH_TOUCH_BUTTON || tce[i].h == HASH_TOUCH_EDGE) tce[i].h ^= 1;
+}
 static u32 texture(const u32 *w, int *nc) {
+    sg_check();
     u32 k[3] = { w[0] & 0x801E0000u, w[1], w[2] & ~3u }, type = w[1] & 0xE0000000u, f = fkey(w); int t = tindex(f); if (type == 0xC0000000u) k[0] = w[0] & 0x87FE0E02u;
     *nc = 4; if (t < 0) { said_fmt(f, w); return 0; } *nc = (int)chans(tfmt[t].comps, w[3] >> 28 & 7);
     u32 sw = w[3] >> 28 & 7; k[0] |= sw; u32 hh = (k[0] * 31 ^ k[1] * 7 ^ k[2] >> 4) * 0x9E3779B1u >> 20; TEX *x = 0; for (u32 i = thead[hh]; i; i = tx[i].next) if (tx[i].w[0] == k[0] && tx[i].w[1] == k[1] && tx[i].w[2] == k[2]) { x = tx + i; break; }
@@ -690,9 +701,9 @@ static HANDLE wnd, dc; static volatile u32 closing; static s32 view[4]; volatile
 volatile s32 r_move[2]; volatile u64 r_keyt[256]; volatile u32 r_wheel_n, r_wheel_up; int in_playing(void); static int caught; volatile int r_caught; static HANDLE arrow;      /* r_keys 1, 2, 4, 5, 6: mouse buttons; r_keyt: when it went down; 0E, 0F: the wheel; r_move: mouse movement while it is caught */
 
 volatile u32 r_keyn[256];      /* presses of each key (menus count every tap) */
-static void down(u32 k, int on) { if (testing) return; if (on && !r_keys[k]) r_keyt[k] = now_us(), r_keyn[k]++; r_keys[k] = (u8)on; }
+static void down(u32 k, int on) { if (testing) return; if (on) in_dev_key(); if (on && !r_keys[k]) r_keyt[k] = now_us(), r_keyn[k]++; r_keys[k] = (u8)on; }
 /* Outside play the arrow hides itself after 1.5 s without the mouse moving (the user: no mouse in game scenes); any movement brings it back. alwayscursor.txt = always shown. */
-extern volatile int in_cursor_off; static volatile u64 cur_moved; static int cur_idle(void) { static int keep = -1; if (keep < 0) keep = exists("alwayscursor.txt"); return !keep && now_us() - cur_moved > 1500000; }
+extern volatile int in_cursor_off; static volatile u64 cur_moved; static int cur_idle(void) { static int keep = -1; if (keep < 0) keep = exists("alwayscursor.txt"); return !keep && (in_dev || now_us() - cur_moved > 1500000); }      /* in_dev: the controller was used last */
 static void catch(void) {                                 /* the mouse belongs to the game while the player can look around */
     int want = !testing && GetForegroundWindow() == wnd && in_playing() && !r_keys[0x12] && !in_binds_open; static s32 was[4]; if (!want) { r_caught = 0; if (caught) { caught = 0; ClipCursor(0); SetCursor(cur_idle() ? 0 : arrow); } else { static int hid, nl; int h = cur_idle() || (in_cursor_off && !in_binds_open); if (h) SetCursor(0); else if (hid) SetCursor(arrow); if (h != hid && nl < 40) nl++, lg("[cursor] %s (foreground %d)", h ? (cur_idle() ? "hidden: mouse still 1.5 s" : "hidden: in a level, no pause since play") : "shown", GetForegroundWindow() == wnd); hid = h; } return; }      /* hidden again every 10 ms while still */
     s32 r[4], o[2] = { 0, 0 }; GetClientRect(wnd, r); ClientToScreen(wnd, o); s32 b[4] = { o[0] + r[2] / 2, o[1] + r[3] / 2, o[0] + r[2] / 2 + 1, o[1] + r[3] / 2 + 1 }; if (caught && !memcmp(b, was, 16)) return;
@@ -712,9 +723,9 @@ static void fullscreen(int on) {
 static int upd_hit(s32 x, s32 y); static volatile int upd_press;
 static s64 __stdcall proc(HANDLE w, u32 m, u64 a, s64 b) { if (m == 0x10) { closing = 1; return 0; }
     if ((m == 0x201 || m == 0x203) && !caught && upd_hit((s16)b, (s16)(b >> 16))) { upd_press = 1; return 0; }      /* UPDATE NOW (update.h): the game does not see this click */
-    if (m == 0xFF) { struct { u32 type, size; void *dev; u64 wp; u16 flags, pad; u32 btn, raw; s32 x, y; u32 extra; } d; u32 n = sizeof d; if (caught && GetRawInputData((void *)b, 0x10000003, &d, &n, 24) != ~0u && !d.type && !(d.flags & 1)) { __atomic_fetch_add(&r_move[0], d.x, 5); __atomic_fetch_add(&r_move[1], d.y, 5); } return DefWindowProcA(w, m, a, b); }
+    if (m == 0xFF) { struct { u32 type, size; void *dev; u64 wp; u16 flags, pad; u32 btn, raw; s32 x, y; u32 extra; } d; u32 n = sizeof d; if (caught && GetRawInputData((void *)b, 0x10000003, &d, &n, 24) != ~0u && !d.type && !(d.flags & 1)) { __atomic_fetch_add(&r_move[0], d.x, 5); __atomic_fetch_add(&r_move[1], d.y, 5); in_dev_mouse(d.x, d.y); } return DefWindowProcA(w, m, a, b); }
     if (m == 0x20 && (caught || ((u16)b == 1 && (cur_idle() || (in_cursor_off && !in_binds_open))))) { SetCursor(0); return 1; }
-    if (m == 0x200) { static s64 lb = -1; if (b != lb) { lb = b; cur_moved = now_us(); } }
+    if (m == 0x200) { static s64 lb = -1; if (b != lb) { if (lb != -1 && !testing) in_dev_mouse((s16)b - (s16)lb, (s16)(b >> 16) - (s16)(lb >> 16)); lb = b; cur_moved = now_us(); } }
     if (m == 0x200 || m == 0x201) g_mx = (s16)b, g_my = (s16)(b >> 16);
     if (!testing && (m == 0x200 || m == 0x201 || m == 0x202)) { s32 x = (s16)b, y = (s16)(b >> 16); if (!caught && view[2] && view[3]) { r_mouse[0] = (x - view[0]) * 1920 / view[2]; r_mouse[1] = (y - view[1]) * 1088 / view[3]; } if (m == 0x201) r_mouse[2] = !caught; if (m == 0x202) r_mouse[2] = 0; }
     switch (m) { case 0x201: down(1, 1); break; case 0x202: down(1, 0); break; case 0x204: down(2, 1); break; case 0x205: down(2, 0); break; case 0x207: down(4, 1); break; case 0x208: down(4, 0); break; case 0x20B: case 0x20C: down(a >> 16 == 2 ? 6 : 5, m == 0x20B); return 1; case 0x20A: r_keyt[(s16)(a >> 16) > 0 ? 14 : 15] = now_us(); { s32 dz = (s16)(a >> 16); r_wheel_n += (u32)((dz < 0 ? -dz : dz) + 60) / 120; if (dz > 0) r_wheel_up += (u32)(dz + 60) / 120; } break;
@@ -804,6 +815,17 @@ static void perf_draw(s32 W, s32 H, u32 sw, u32 sh) {
    shows its own empty "Key Bindings" page (header, back arrow, footer; kernel.c removes the page's two Flip rows) and this fills it. In play the
    paused picture is dimmed. Layout in the game's 960 x 544 units; 25 actions in two columns of 13. */
 #include "gamefont.h"
+static void sg_make(void) {
+    u32 m = sg_now & 0xFFFF; memset(sg_mask, 0, sizeof sg_mask); if (!m) return; int ps = sg_now >> 16 & 1;
+    if (ps && m >= 0x1000) { for (int y = 0; y < 128; y++) for (int x = 0; x < 128; x++) { float X = x + 0.5f, Y = y + 0.5f, d = 1e9f, e; const float w = 8.5f;
+            #define SEG(a, b, c, d_) if ((e = sg_seg(X, Y, a, b, c, d_)) < d) d = e
+            if (m == 0x1000) { SEG(26, 26, 102, 102); SEG(102, 26, 26, 102); } else if (m == 0x4000) { SEG(27, 27, 101, 27); SEG(101, 27, 101, 101); SEG(101, 101, 27, 101); SEG(27, 101, 27, 27); } else if (m == 0x8000) { SEG(64, 20, 108, 96); SEG(108, 96, 20, 96); SEG(20, 96, 64, 20); }
+            else { float r = 0, q = (X - 64) * (X - 64) + (Y - 64) * (Y - 64); r = q > 1 ? 40 : 1; for (int i = 0; i < 12; i++) r = 0.5f * (r + q / r); r -= 41; d = r * r; }
+            #undef SEG
+            float r = d > 1 ? w : 1; for (int i = 0; i < 12; i++) r = 0.5f * (r + d / r); float c = w + 0.5f - r; sg_mask[y * 128 + x] = (u8)(255 * (c < 0 ? 0 : c > 1 ? 1 : c)); } return; }
+    static u32 pix[128 * 128]; memset(pix, 0, sizeof pix); if (!gf_load()) return; char n[24]; in_padname(m, n); if (m & 0xC0) scopy(n, m & 0x40 ? "L3" : "R3", 4); if (m & 15) scopy(n, m & 1 ? "UP" : m & 2 ? "DN" : m & 4 ? "LT" : "RT", 4);
+    float em = 128, w = gf_width(GF_DIN, em, n); if (w > 120) em *= 120 / w, w = 120; gf_text(pix, 128, 128, GF_DIN, em, (128 - w) / 2, (s32)(64 - em * 0.6f), 0xFFFFFF, n); for (u32 i = 0; i < 128 * 128; i++) sg_mask[i] = (u8)pix[i];
+}
 static void rrect(u32 *px, s32 W, s32 H, float x0, float y0, float x1, float y1, float rad, float th, u32 col, float fill) {
     u32 cr = col >> 16 & 255, cg = col >> 8 & 255, cb = col & 255;
     for (s32 y = (s32)y0 - 1; y <= (s32)y1 + 1; y++) { if (y < 0 || y >= H) continue; for (s32 x = (s32)x0 - 1; x <= (s32)x1 + 1; x++) { if (x < 0 || x >= W) continue;
@@ -856,6 +878,7 @@ static void launch_draw(s32 vx, s32 vy, s32 pw, s32 ph, s32 H) {
     glBindProgramPipeline(pipe); glBindVertexArray(vao); glBindTextureUnit(0, tex); glBindSampler(0, 0); glDrawArrays(5, 0, 4); glDisable(0x0BE2);
 }
 #include "gfxset.h"
+#include "padpage.h"
 static void binds_draw(s32 W, s32 H) {
     static u64 seen[256]; static int tab, open, sel_r, sel_c, wait, waitup, from_menu; static u32 tex, fbo, tw, th; static u32 *pix; u64 now = now_us();
     enum { ROWS = 15, NR = B_N + OPT_N, CX0 = 45, CX1 = 495, NAMEW = 205, B1 = 215, B2 = 325, BW = 100, RY = 74, RH = 28 };      /* rows past B_N: the Hold / Toggle options */
@@ -863,14 +886,16 @@ static void binds_draw(s32 W, s32 H) {
     if (testing && !open && exists("bindstest.txt") && frame == 300) ev[0x70] = 1;
     if (testing && open && frame == number("bindsclose.txt")) ev[0x1B] = 1;
     if (testing && exists("gfxtest.txt")) { if (!open && frame == 300) ev[0x71] = 1; if (open && tab && frame == 400) gs_set(GS_RES, 0); if (open && tab && frame == 480) gs_set(GS_RES, gs_auto_scale() - 1); }      /* test aid: the graphics tab, resolution down and back */
-    int just = 0; if (!open) { extern volatile int in_gfx_req; if (ev[0x70] || ev[0x71] || in_binds_req || in_gfx_req) { just = 1; tab = ev[0x71] || in_gfx_req ? 1 : 0; from_menu = in_binds_req || in_gfx_req; in_binds_req = in_gfx_req = 0; open = 1; in_bind_load(); gf_load(); sel_r = 0; sel_c = 0; wait = 0; if (in_playing()) in_pause_tap = now_us(); in_binds_open = 1; lg("key binding page opened%s", from_menu ? " from the menu" : ""); } else return; }
+    int just = 0; pp_keys(ev, open, wait || pp_wait); if (testing) pp_test(open, ev); if (!open) { extern volatile int in_gfx_req; if (ev[0x70] || ev[0x71] || in_binds_req || in_gfx_req) { just = 1; tab = ev[0x71] || in_gfx_req ? 1 : 0; from_menu = in_binds_req || in_gfx_req; in_binds_req = in_gfx_req = 0; open = 1; in_bind_load(); gf_load(); sel_r = 0; sel_c = 0; wait = 0; pp_on = !tab && in_dev; pp_wait = 0; pp_sel = 0; in_psens_load(); if (in_playing()) in_pause_tap = now_us(); in_binds_open = 1; lg("key binding page opened%s", from_menu ? " from the menu" : ""); } else return; }
     s32 vx = view[0], vy = view[1], pw = view[2], ph = view[3]; if (pw < 64 || ph < 64) return; float k = pw / 960.0f;
     s32 gx = (s32)((g_mx - vx) / k), gy = (s32)((g_my - vy) / k), hr = -1, hc = -1;      /* the mouse in game units, the box under it */
     for (int col = 0; col < 2; col++) { s32 cx = col ? CX1 : CX0; if (gy >= RY && gy < RY + ROWS * RH && (gy - RY) % RH < 26) { s32 r = col * ROWS + (gy - RY) / RH; if (r < NR) { if (gx >= cx + B1 && gx < cx + B1 + BW) hr = r, hc = 0; else if (gx >= cx + B2 && gx < cx + B2 + BW) hr = r, hc = 1; } } }
-    int back = ev[1] && !wait && gx >= 870 && gy < 70;      /* the game's back arrow */
+    int back = ev[1] && !wait && !pp_wait && gx >= 870 && gy < 70;      /* the game's back arrow */
     if (!wait && !just && !from_menu) { if (ev[0x70] && tab) tab = 0, ev[0x70] = 0; else if (ev[0x71] && !tab) tab = 1, ev[0x71] = 0; }      /* in play F1 / F2 switch pages */
-    if (!wait && !just && (ev[0x70] || ev[0x71] || ev[0x1B] || ev[0x08] || back)) { open = 0; in_binds_open = 0; in_binds_closed = now; if (from_menu) in_back_tap = now; lg("key binding page closed"); return; }
+    if (!wait && !just && !tab && pp_tabs(ev, gx, gy, sel_r + ROWS >= NR && sel_c, pp_on ? pp_wait : 0)) ev[1] = ev[0x25] = ev[0x27] = 0;
+    if (!wait && !pp_wait && !just && (ev[0x70] || ev[0x71] || ev[0x1B] || ev[0x08] || back)) { open = 0; in_binds_open = 0; in_binds_closed = now; if (from_menu) in_back_tap = now; lg("key binding page closed"); return; }
     if (tab) { gs_v[GS_PERF] = perf_on > 0; gs_input(ev, gx, gy); }
+    else if (pp_on) { if (!just) pp_input(ev, gx, gy); }
     else if (wait) {
         if (waitup) { if (!r_keys[1] && !r_keys[2] && !r_keys[4]) waitup = 0; for (int q = 1; q <= 6; q++) ev[q] = 0; }
         int got = -1; for (u32 q = 1; q < 256; q++) if (ev[q] && q != 0x70 && q != 0x74 && q != 0x12) { got = (int)q; break; }
@@ -895,10 +920,10 @@ static void binds_draw(s32 W, s32 H) {
     for (s32 y = 0; y < ph / 2; y++) { u32 *a = pix + y * pw, *b = pix + (ph - 1 - y) * pw; for (s32 x = 0; x < pw; x++) { u32 t = a[x]; a[x] = b[x]; b[x] = t; } }
     if (!from_menu && !tab) { u32 m = 30; for (s32 i = 0; i < pw * ph; i++) { u32 v = pix[i]; pix[i] = (v >> 16 & 255) * m / 100 << 16 | (v >> 8 & 255) * m / 100 << 8 | (v & 255) * m / 100; } }      /* from the menu the graphics page covers the game's controls popup */
     enum { CREAM = 0xE8D8AE, DIM = 0xBBA77E, DARK = 0x4A1610 };
-    if (!from_menu) gf_text(pix, pw, ph, GF_DIN, 17 * k, 28 * k, (s32)(7 * k), CREAM, tab ? "Graphics" : "Key Bindings");
-    if (0) for (int q = 0; q < 2; q++) { float x0 = (q ? 735 : 600) * k, x1 = (q ? 860 : 725) * k, y0 = 28 * k, y1 = 56 * k; const char *n = q ? "Graphics" : "Key Bindings"; int pick = q == tab;
+    if (!from_menu) gf_text(pix, pw, ph, GF_DIN, 17 * k, 28 * k, (s32)(7 * k), CREAM, tab ? "Graphics" : pp_on ? "Button Layout" : "Key Bindings");
+    if (!tab) for (int q = 0; q < 2; q++) { float x0 = (q ? PP_T1 : PP_T0) * k, x1 = x0 + PP_TW * k, y0 = 28 * k, y1 = 56 * k; const char *n = q ? "Controller  >" : "<  Keyboard"; int pick = q == pp_on;
         rrect(pix, pw, ph, x0, y0, x1, y1, 6 * k, 1.6f * k, CREAM, pick ? 1.0f : 0); float ke = 13 * k, kw = gf_width(GF_DIN, ke, n); gf_text(pix, pw, ph, GF_DIN, ke, (x0 + x1 - kw) / 2, (s32)((y0 + y1) / 2 - ke * 0.6f), pick ? DARK : CREAM, n); }
-    if (tab) gs_draw(pix, pw, ph, k, !from_menu); else for (u32 a = 0; a < NR; a++) {
+    if (tab) gs_draw(pix, pw, ph, k, !from_menu); else if (pp_on) pp_draw(pix, pw, ph, k); else for (u32 a = 0; a < NR; a++) {
         const char *nm = a < B_N ? in_bind_name[a] : in_opt_name[a - B_N]; s32 col = a >= ROWS, row = (s32)a - col * ROWS; float cx = (col ? CX1 : CX0) * k, y = (RY + row * RH) * k;
         float em = 17 * k, nw = gf_width(GF_TYPE, em, nm); if (nw > NAMEW * k) em *= NAMEW * k / nw;
         gf_text(pix, pw, ph, GF_TYPE, em, cx, (s32)(y + 13 * k - em * 0.62f), CREAM, nm);
@@ -909,7 +934,7 @@ static void binds_draw(s32 W, s32 H) {
             float ke = 12.5f * k, kw = gf_width(GF_DIN, ke, n); if (kw > (BW - 10) * k) { ke *= (BW - 10) * k / kw; kw = gf_width(GF_DIN, ke, n); }
             gf_text(pix, pw, ph, GF_DIN, ke, (x0 + x1 - kw) / 2, (s32)(y + 12.5f * k - ke * 0.6f), w8 || pick ? DARK : on ? 0xFFF4D8 : CREAM, n); }
     }
-    if (!tab) { static const char h1[] = "Click a box and press a key or mouse button.   Delete clears it.   F5 puts back the defaults.   Esc goes back.";
+    if (!tab && !pp_on) { static const char h1[] = "Click a box and press a key or mouse button.   Delete clears it.   F5 puts back the defaults.   Right: the controller's buttons.   Esc goes back.";
       float he = 11 * k, hw = gf_width(GF_DIN, he, h1); if (hw > 920 * k) { he *= 920 * k / hw; hw = gf_width(GF_DIN, he, h1); } gf_text(pix, pw, ph, GF_DIN, he, (960 * k - hw) / 2, (s32)(498 * k), DIM, h1); }
     for (s32 y = 0; y < ph / 2; y++) { u32 *a = pix + y * pw, *b = pix + (ph - 1 - y) * pw; for (s32 x = 0; x < pw; x++) { u32 t = a[x]; a[x] = b[x]; b[x] = t; } }
     glPixelStorei(0x0CF2, 0); glPixelStorei(0x0CF5, 4); glTextureSubImage2D(tex, 0, 0, 0, pw, ph, 0x80E1, 0x1401, pix);

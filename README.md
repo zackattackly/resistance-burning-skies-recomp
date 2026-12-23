@@ -475,3 +475,11 @@ New Game resets them at all).
 - `ng_template` is no longer needed from outside: hooks.c ng_capture (called after each save) copies the game's own first save when nothing was played yet (level.dat almost empty).
   An install with a played save and no template can't get one. `hd\` (sharper HUD pictures) stays optional and is missing in a VPK install.
 - Tests: scratch script mkvpk.py packed test VPKs from our files (plain SELFs, compressed and not). A real dump tool's VPK has not been tried.
+
+### Weapon switching as on the Vita, full controller support (Dec 23; tested by script, not yet with a real controller)
+- Switching (replaces the notes above on the wheel going through all guns): a tap of Switch weapon or one scroll = the game's own swap with the previous gun (none at a mission's start); held = the weapon wheel. wheelallguns.txt = the old cycle.
+- Button Layout = the page right of Key Bindings (padpage.h, padbinds.txt): 22 actions, its own Look / ADS / Scope sliders (padsens.txt). The user will choose the defaults: input.c `in_pad_def`.
+- The device used last (`in_dev`; connecting a controller counts) decides the names in the game's texts (kernel.c kt_ask, HOOK 8130E534: keys by alias, texts written live) and the touch sign: E, or the button (render.c sg_*: PlayStation signs, or X A B Y).
+- The right stick: the game ignores the first 41 % of the way; `look_curve` lays the whole way over 41-100 %. Measured with slider 50: turning starts right past the small dead zone. Sliders 0 / 100: about a quarter / double.
+- Screens that know only touch: Start (A, Enter), the weapon wheel (`slot_finger`: either stick), Grey Tech (`cube_finger`: A opens, d-pad / stick / W A S D turn, A unlocks, LB / RB or Q / E change the weapon).
+- Test aids in clicks.txt: b / c (buttons short / held), l / r (sticks). sticklog.txt, bindstest.txt, bindspage.txt, pstest.txt (PlayStation signs). Off switches: nopadtext.txt, nolookcurve.txt, nocubekeys.txt, noekey.txt.

@@ -201,6 +201,36 @@ static void kt_put(u16 *o, u32 *m, const char *s) {           /* our text into t
    game's progress switched in memory to its own save folder (save_ngplus\; hooks.c ng_enter / ng_leave). g_ngp_live = New Game+ is in memory now. */
 int g_ngp_live; int ngplus(void) { return g_ngp_live; }
 static const char *const kt_ngp[][2] = { { "UI_HEADER_SINGLEPLAYER", "New Game +" } };      /* only in New Game+ mode */
+/* The same texts for the controller (Dec 23). The game asks for a text by its key (8130E534: r0 = key; a hash table of key -> text). When one of ours is asked for, the key is
+   exchanged for our own ("~K012" keyboard, "~P012" controller), whose text is written here from the bindings of the moment and the device used last. So prompts name the right
+   buttons at once after a change of device or of a binding; a page that is already up keeps its texts. nopadtext.txt = off. Only while the English copy above is in use. */
+static int kt_on;
+static u32 kt_word(const char *s, const char *w) { u32 n = 0; while (w[n]) { if (s[n] != w[n]) return 0; n++; } return n; }
+static void kt_puts(u16 *o, u32 *m, const char *s) { while (*s) o[(*m)++] = (u8)*s++; }
+static void kt_pad(u16 *o, u32 *m, const char *s, const char *from) {
+    u16 g[24]; int ps = in_pad_ps(); for (; *s; s++) { u32 n;
+        if ((n = kt_word(s, "{forward} {left} {back} {right}"))) { if (in_pad_ps()) o[(*m)++] = 0x25D0; else kt_puts(o, m, "the left stick"); s += n - 1; continue; }
+        if ((s == from || s[-1] == ' ') && ((n = kt_word(s, "Enter ")) || (n = kt_word(s, "Backspace ")) || (n = kt_word(s, "Esc ")) || (n = kt_word(s, "Arrows ")))) {
+            if (*s == 'A') o[(*m)++] = 0x2195; else { in_padglyph(*s == 'E' && s[1] == 'n' ? 0x1000 : *s == 'B' ? 0x2000 : 0x10, g); for (u16 *q = g; *q; q++) o[(*m)++] = *q; } o[(*m)++] = ' '; s += n - 1; continue; }
+        if (*s == '{') { const char *e = s + 1; while (*e && *e != '}') e++; u32 l = (u32)(e - s - 1), a = 0; for (; *e && a < B_N; a++) { u32 j = 0; if (kt_len(in_bind_id[a]) != l) continue; while (j < l && (s[1 + j] | 32) == in_bind_id[a][j]) j++; if (j == l) break; }
+            if (*e && a < B_N) { in_padglyph(in_pad[a], g); int caps = s[1] >= 'A' && s[1] <= 'Z'; for (u16 *q = g; *q; q++) o[(*m)++] = (u16)(caps && *q >= 'a' && *q <= 'z' ? *q - 32 : *q); s = e; continue; } }
+        o[(*m)++] = (u8)*s; } (void)ps;
+}
+enum { KT_N = sizeof kt_full / sizeof *kt_full, KT_LEN = 420 }; static u32 kt_buf, kt_key, kt_hash; static u32 kt_gen[KT_N][2];      /* the text's number + 1, 0 = none yet; [1] controller */
+void kt_ask(CPU *c) {      /* hooks.c, at the start of 8130E534 */
+    static int off = -1; if (off < 0) { char q[400]; scopy(q, g_root, 300); scopy(q + slen(q), "nopadtext.txt", 40); off = GetFileAttributesA(q) != 0xFFFFFFFF; } if (off || !kt_on || !c->r[0]) return;
+    const char *k = STR(c->r[0]); u32 i = 0; for (; i < KT_N; i++) { const char *t = kt_full[i][0]; u32 j = 0; while (t[j] && ((k[j] ^ t[j]) & ~32) == 0) j++; if (!t[j] && !k[j]) break; } if (i == KT_N) return;
+    if (ngplus()) for (u32 j = 0; j < sizeof kt_ngp / sizeof *kt_ngp; j++) if (streq(kt_full[i][0], kt_ngp[j][0])) return;
+    u32 h = ld_u32(0x8187831C); if (!h) return; if (!kt_buf) { kt_buf = gmem((KT_N * 2 * KT_LEN * 2 + 0xFFFF) & ~0xFFFFu, 0, 0); kt_key = gmem(0x10000, 0, 0); if (!kt_buf || !kt_key) { off = 1; return; } }
+    if (h != kt_hash) kt_hash = h, memset(kt_gen, 0, sizeof kt_gen);
+    int d = in_dev != 0; u32 at = kt_buf + (i * 2 + d) * KT_LEN * 2, key = kt_key + (i * 2 + d) * 8, gen = (in_bind_gen << 1 | (u32)(d && in_pad_ps())) + 1;
+    if (kt_gen[i][d] != gen) { int fresh = !kt_gen[i][d]; static SRW lk; AcquireSRWLockExclusive(&lk); u32 m = 0; static u16 o[2048]; const char *s = kt_full[i][1];
+        if (d) { for (u32 j = 0; j < sizeof kt_padtext / sizeof *kt_padtext; j++) if (streq(kt_padtext[j][0], kt_full[i][0])) s = kt_padtext[j][1]; kt_pad(o, &m, s, s); } else kt_put(o, &m, s); if (m > KT_LEN - 1) m = KT_LEN - 1; o[m++] = 0; memcpy(G(at), o, m * 2); ReleaseSRWLockExclusive(&lk);
+        if (fresh) { char *q = STR(key); q[0] = '~'; q[1] = d ? 'P' : 'K'; q[2] = (char)('0' + i / 100); q[3] = (char)('0' + i / 10 % 10); q[4] = (char)('0' + i % 10); q[5] = 0;
+            CPU k2 = *c; c->r[0] = h; c->r[1] = key; c->r[2] = at; guest_call(c, 0x812F8855); u32 ok = c->r[0]; *c = k2; if (!ok) { static u32 n; if (n++ < 5) lg("[text] the game's table did not take %s", q); return; } }
+        kt_gen[i][d] = gen; }
+    c->r[0] = key;
+}
 static int kt_copy(const char *src, const char *lang, char *out) {
     scopy(out, g_root, 300); scopy(out + slen(out), "textcache", 20); CreateDirectoryA(out, 0); scopy(out + slen(out), ngplus() ? "\\ngp_game_" : "\\game_", 12); scopy(out + slen(out), lang, 4); scopy(out + slen(out), ".nlu", 8);
     static char made[4][4]; static u32 nmade; for (u32 i = 0; i < nmade; i++) if (!memcmp(made[i], lang, 3)) return 1;
@@ -228,7 +258,7 @@ static void kt_redirect(char *d) {           /* d: the PC path of a game file; f
     u32 n = slen(d); static const char w[] = "\\game.nlu"; if (n < 17) return; for (u32 i = 0; i < 9; i++) { char c = d[n - 9 + i]; if (c >= 'A' && c <= 'Z') c += 32; if (c != w[i]) return; }
     char l[3] = { d[n - 11] | 32, d[n - 10] | 32, 0 }; if (d[n - 12] != '\\' || !((l[0] == 'e' && l[1] == 'n') || (l[0] == 'u' && l[1] == 'k'))) return;
     static int off = -1; if (off < 0) { char q[400]; scopy(q, g_root, 300); scopy(q + slen(q), "notextfix.txt", 40); off = GetFileAttributesA(q) != 0xFFFFFFFF; } if (off) return;
-    char out[400]; if (kt_copy(d, l, out)) scopy(d, out, 300);
+    char out[400]; if (kt_copy(d, l, out)) scopy(d, out, 300), kt_on = 1;
 }
 int hostpath(const char *g, char *d) {
     u32 n = slen(g_root); memcpy(d, g_root, n); const char *p = g; while (*p && *p != ':') p++;
