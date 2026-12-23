@@ -167,7 +167,7 @@ void start(void) {
     u32 n = GetModuleFileNameA(0, g_root, 290); while (n && g_root[n - 1] != '\\') n--; g_root[n] = 0;      /* folder of the program, with the last \ */
     char b[400]; scopy(b, g_root, 300); scopy(b + slen(b), "resistance.log", 40); { char o[400]; scopy(o, g_root, 300); scopy(o + slen(o), "resistance_prev.log", 40); MoveFileExA(b, o, 1); }      /* the last session's log stays as resistance_prev.log */
     log_h = CreateFileA(b, 0x40000000u, 3, 0, 2, 0, 0);
-    void calls_init(void); calls_init(); lg("Resistance: Burning Skies, PC port. %u functions", g_nfuncs);
+    void calls_init(void); calls_init(); void on_start(void); on_start(); lg("Resistance: Burning Skies, PC port. %u functions", g_nfuncs);
     if (!VirtualAlloc((void *)GBASE, 1ULL << 32, 0x2000, 4)) { lg("could not reserve the game's address range, error %u", GetLastError()); ExitProcess(2); }
     AddVectoredExceptionHandler(1, on_fault);
     table = VirtualAlloc(0, (THI - TLO) * 2ULL, 0x3000, 4);

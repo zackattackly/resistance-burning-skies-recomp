@@ -369,7 +369,10 @@ HOOK(8101E08E) { const char *k = c->r[1] ? STR(c->r[1]) : "";      /* the menu c
     u32 me = c->r[0];      /* the main menu object (vtable 0x818116xx); 0x81021E14(me, me + 0x14B8) fills menuData.singlePlayer (lastLevelReached = slot +8 ...), as its start-up 0x8101F324 does */
     if (ng_is(k, "mainMenu_transition") || ng_is(k, "singlePlayer_transition")) { extern volatile u64 r_menu_at; r_menu_at = now_us(); lg("[menu] page shown: %s", k); }      /* our own two calls (kernel.c ngpatch): update.h */
     if (ng_is(k, "loadLevel") || ng_is(k, "level") || ng_is(k, "startMP")) { extern volatile u64 r_level_at; r_level_at = now_us(); }      /* the menus are left: no UPDATE NOW (update.h) */
-    if (ng_is(k, "ViewEULA")) { if (!g_ngp_live && ng_load(c, 1)) ng_fill(c, me); c->r[1] = 0x81783D70; }      /* "New Game +"; the command becomes a name nobody answers ("level.dat"): no EULA */
+    { static u32 n; if (n++ < 400) lg("[menu] command %s %s", k, c->r[2] ? STR(c->r[2]) : ""); }
+    { extern volatile u32 on_mp; if (ng_is(k, "PSNSignIn")) { const char *v = c->r[2] ? STR(c->r[2]) : ""; on_mp = v[0] == '1'; lg("[menu] sign-in %s (%s)", on_mp ? "from the Multiplayer button" : "from the Start screen", v); } else if (ng_is(k, "mainMenu_transition")) on_mp = 0; }
+    if (ng_is(k, "leaderboardRequest")) { extern volatile int on_tag_ask; if (!on_tag_ask) on_tag_ask = 3; c->r[1] = 0x81783D70; lg("[gamertag] Change Gamertag chosen"); }
+    else if (ng_is(k, "ViewEULA")) { if (!g_ngp_live && ng_load(c, 1)) ng_fill(c, me); c->r[1] = 0x81783D70; }      /* "New Game +"; the command becomes a name nobody answers ("level.dat"): no EULA */
     else if (ng_is(k, "newGamePlus") && !g_ngp_live) { if (ng_reset(c)) ng_fill(c, me); c->r[1] = 0x81783D70; }      /* the game's own New Game Plus step is not run */
     else if (ng_is(k, "setReplay")) ng_newgame = 1;      /* New Game: setReplay, then the difficulty popup's setDifficulty; Load Level sends setLevel / setCheckpoint first */
     else if (ng_is(k, "setLevel") || ng_is(k, "setCheckpoint")) ng_newgame = 0;

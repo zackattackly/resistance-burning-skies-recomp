@@ -10,6 +10,7 @@ static const char *const kt_full[][2] = {
     { "UI_LABEL_VIEWEULA", "New Game +" },
     { "UI_DIALOG_TRIAL_MODE", "New Game +" },      /* the message before New Game + (kernel.c ngpatch; the demo's texts, else unused) */
     { "UI_DIALOG_TRIAL_MODE_BD", "This is meant for players familiar with the game's mechanics and story. You will still need to assign Grey Tech weapon upgrades on your first run." },
+    { "UI_LABEL_LEADERBAORDS", "Change Gamertag" },      /* kernel.c, hooks.c: gamertag.h */
     { "UI_LABEL_NEWGAMEPLUS", "New Game" },      /* the Single Player page's New Game (kernel.c lists B, C, D; hooks.c ng_reset) */
     { "UI_DIALOUGE_NEWGAMEPLUS", "Start a New Game?" },
     { "UI_DIALOUGE_NEWGAMEPLUS_BODY", "You will lose all campaign progress, every weapon you have found, all weapon upgrades and your Grey Tech. This cannot be undone." },      /* the main menu's New Game+ entry (kernel.c ngpatch) */

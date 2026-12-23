@@ -921,6 +921,7 @@ static void snap(CMD *d) {      /* copy the drawn surface at this buffer's addre
     glBlitNamedFramebuffer(fbo_get(s, 0, 0), k->fbo, 0, 0, w, h, 0, 0, w, h, 0x4000, 0x2600); k->ok = 1;
 }
 #include "update.h"
+#include "gamertag.h"
 static void show(CMD *d) {
     { static u64 l; u64 n = now_us(); if (n - l > 5000000) { l = n; if (dz_noprog | dz_noshader | dz_streams | dz_nodepth | dz_skip | dz_clip) lg("[dropped draws] no program %u, unknown shader %u (vertex %x fragment %x), over 4 streams %u, no depth buffer %u, skipped %u, clipped away %u", dz_noprog, dz_noshader, dz_vsaddr, dz_fsaddr, dz_streams, dz_nodepth, dz_skip, dz_clip); dz_noprog = dz_noshader = dz_streams = dz_nodepth = dz_skip = dz_clip = 0; } }
     { static u64 last, t0; static u32 nlog; u64 now = now_us(), el = last ? now - last : 0; last = now;                     /* hitch log: a frame over 50 ms and where the renderer's time went */
@@ -945,7 +946,7 @@ static void show(CMD *d) {
     if ((every && frame % every == 0) || (sfrom && frame >= sfrom && frame < sfrom + 8)) { static u8 *p; if (!p) p = VirtualAlloc(0, 4096 * 2400 * 4, 0x3000, 4); glBindFramebuffer(0x8CA8, src); glReadPixels(0, 0, sw, sh2, 0x80E1, 0x1401, p); for (u32 k = 3; k < sw * sh2 * 4; k += 4) p[k] = 255; char n[90]; fmtname(n, "shot_%05u.bmp", frame); bmp(n, p, sw, sh2); if (sfrom && (frame == sfrom || frame == sfrom + 4) && pw > 0 && ph > 0 && pw <= 4096 && ph <= 2400) { glBindFramebuffer(0x8CA8, 0); glReadPixels(x, y, pw, ph, 0x80E1, 0x1401, p); for (u32 k = 3; k < (u32)(pw * ph) * 4; k += 4) p[k] = 255; fmtname(n, "seen_%05u.bmp", frame); bmp(n, p, pw, ph); lg("F8: seen_%05u.bmp = the picture on the screen, after the Graphics settings", frame); } }      /* Dec 21: red lines only on the screen */
     if ((at && frame == at) || frame == g_f8tex) dump_surfaces();      /* F8 (Dec 21): that frame's surfaces too */
     launch_draw(x, y, pw, ph, H); spec_draw(x, y, pw, ph, H); frag_draw(x, y, pw, ph, H);
-    binds_draw(W, H); upd_draw(W, H); perf_draw(W, H, sw, sh2); perf_frame_end();
+    if (!tag_page(W, H)) binds_draw(W, H), upd_draw(W, H); perf_draw(W, H, sw, sh2); perf_frame_end();
     static int wsh = -1; if (wsh < 0) wsh = exists("winshot.txt");      /* test aid: win_N.bmp = the whole window, with or without the panel */
     if ((perf_on > 0 || wsh) && every && frame % every == 0) { static u8 *q; if (!q) q = VirtualAlloc(0, 4096 * 2400 * 4, 0x3000, 4); glBindFramebuffer(0x8CA8, 0); glReadPixels(0, 0, W, H, 0x80E1, 0x1401, q); for (s32 k = 3; k < W * H * 4; k += 4) q[k] = 255; for (s32 y = 0; y < H / 2; y++) for (s32 i = 0; i < W * 4; i++) { u8 c = q[y * W * 4 + i]; q[y * W * 4 + i] = q[(H - 1 - y) * W * 4 + i]; q[(H - 1 - y) * W * 4 + i] = c; } char n[90]; fmtname(n, "win_%05u.bmp", frame); bmp(n, q, W, H); }      /* test aid: with shots.txt and the panel on, the whole window too */
     if (tmpf) glDeleteFramebuffers(1, &tmpf); SwapBuffers(dc); perf_frame_start();

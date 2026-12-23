@@ -262,6 +262,8 @@ static const struct { const char *f; u32 at; u8 n; const char *was, *is; } kpatc
     { "menu_main.gfx", 0x14DE8, 29, "d0669e05121500005dc806d066a3052caf0ca0d1a02ccb09a04fc80601", "5dd5062caf0cd14fd50602020202020202020202020202020202020202" },
     { "menu_pause_sp.gfx", 0x9FA6, 29, "d066f502121500005d8804d066fa022cc506a0d1a02c8504a04f880401", "5d94042cc506d14f940402020202020202020202020202020202020202" },
     { "menu_pause_mp.gfx", 0x8F26, 29, "d066e402121500005dfa03d066e9022cf405a0d1a02c8105a04ffa0301", "5dfd032cf405d14ffd0302020202020202020202020202020202020202" },
+    /* Multiplayer page: "Leaderboards" (they were on Sony's servers) is "Change Gamertag" (keytext.h); its function leaderboard_show -> fscommand("leaderboardRequest"), which hooks.c answers */
+    { "menu_main.gfx", 0x108CA, 54, "d030d066c203120f00005dc806d066ca032c850aa04fc80601d066de034fd80900d02400688904d0240068f204d024002a4fed040247", "d0305dd5062c880a4fd50601020202020202020202020202020202020202020202020202020202020202020202020202020202020247" },
     /* "Trophies" taken out of the main menu (4 lists) and the pause menu (the user): their addFolder calls -> nops */
     { "menu_main.gfx", 0xC859, 14, "d0668b012cf3072cf4074fa90702", "0202020202020202020202020202" },
     { "menu_main.gfx", 0xC8D3, 14, "d0668b012cf3072cf4074fa90702", "0202020202020202020202020202" },

@@ -1,0 +1,18 @@
+# The online play server (deploy: npx wrangler@4 deploy in this folder; secret KEY as in the update server's setup)
+name = "resistance-recomp-online"
+main = "worker.js"
+compatibility_date = "2025-01-01"
+workers_dev = true
+preview_urls = false
+
+[[durable_objects.bindings]]
+name = "LOBBY"
+class_name = "Lobby"
+
+[[durable_objects.bindings]]
+name = "ROOM"
+class_name = "Room"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Lobby", "Room"]

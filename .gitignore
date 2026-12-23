@@ -25,3 +25,8 @@
 !/dist/updates/worker.js
 !/dist/updates/wrangler.toml
 !/tools/shortcuts.ps1
+!/dist/online/
+/dist/online/*
+!/dist/online/worker.js
+!/dist/online/wrangler.toml
+!/dist/online/deploy.ps1

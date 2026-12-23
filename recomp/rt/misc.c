@@ -18,10 +18,10 @@ I(sceRtcGetCurrentClock) { from_tick(A(0), utc()); RET(0); }
 I(sceRtcGetCurrentClockLocalTime) { from_tick(A(0), utc()); RET(0); }
 I(sceRtcConvertUtcToLocalTime) { st_u64(A(1), ld_u64(A(0))); RET(0); }
 
-/* ---- the PlayStation network and everything that needs it: not available */
+/* ---- parts of the PlayStation network that are not available (online play itself: online.c) */
 #define NO(n, code) I(n) { RET(code); }
-NO(sceNetCtlInetGetState, (A(0) ? st_u32(A(0), 0) : (void)0, 0)) NO(sceNetCtlInetGetInfo, 0x80412102) NO(sceNetCtlGetNatInfo, 0x80412102) NO(sceNetCtlInetGetResult, 0)
-NO(sceNpManagerGetNpId, 0x80550006) NO(sceNpGetServiceState, (st_u32(A(0), 1), 0)) NO(sceNpTrophyCreateContext, (st_u32(A(0), 1), 0)) NO(sceNpTrophyCreateHandle, (st_u32(A(0), 1), 0))
+
+NO(sceNpTrophyCreateContext, (st_u32(A(0), 1), 0)) NO(sceNpTrophyCreateHandle, (st_u32(A(0), 1), 0))
 NO(sceNpTrophySetupDialogGetStatus, 2) NO(sceNearInitialize, 0x80105001) NO(sceNearGetDiscoveredGifts, 0x80105001) NO(sceAppUtilDrmOpen, 0x80100601) NO(sceLiveAreaGetFrameUserData, 0x80800001)
 NO(sceAppUtilReceiveAppEvent, 0x80100603) NO(sceAppMgrIsGameProgram, 1)
 /* settings of the console: 1 = language (1 = English), 2 = confirm button (1 = cross) */
@@ -30,10 +30,10 @@ I(sceAppUtilAppParamGetInt) { st_u32(A(1), 0); RET(0); }
 NO(sceAppMgrReceiveSystemEvent, 0x80803005)                /* no event is waiting */
 I(_sceAppMgrGetAppState) { memset(G(A(0)), 0, A(1) < 0x200 ? A(1) : 0x80); RET(0); }
 I(sceCommonDialogUpdate) { RET(0); }
-/* system dialogs: there is no PlayStation Network here, so the network check ends at once as cancelled; messages count as read */
-static u32 dlg_net, dlg_msg;
-I(sceNetCheckDialogInit) { dlg_net = 2; RET(0); } I(sceNetCheckDialogGetStatus) { RET(dlg_net); } I(sceNetCheckDialogTerm) { dlg_net = 0; RET(0); } I(sceNetCheckDialogAbort) { RET(0); }
-I(sceNetCheckDialogGetResult) { st_u32(A(0), 1); RET(0); }
+/* system dialogs: messages count as read; the network check is in online.c */
+static u32 dlg_msg;
+
+
 I(sceMsgDialogInit) { lg("message dialog"); dlg_msg = 2; RET(0); } I(sceMsgDialogGetStatus) { RET(dlg_msg); } I(sceMsgDialogTerm) { dlg_msg = 0; RET(0); } I(sceMsgDialogGetResult) { st_u32(A(0) + 4, 0); st_u32(A(0) + 8, 1); RET(0); }
 I(sceImeDialogGetStatus) { RET(0); }
 I(sceMotionGetState) { memset(G(A(0)), 0, 0xF8); st_u64(A(0) + 8, now_us()); RET(0); }
