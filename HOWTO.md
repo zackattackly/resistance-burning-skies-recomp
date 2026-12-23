@@ -1,0 +1,75 @@
+# How to install and play the Resistance PC port
+
+This is Resistance: Burning Skies running as a normal Windows program, with no emulator. The download holds only the port's own code. The installer makes the game on your PC from your own game files.
+
+## What you need
+
+- Windows 10 or 11 (64-bit), a processor from about 2013 or later (AVX2), and a graphics card with OpenGL 4.5
+- 5 GB of free space, and internet the first time
+- The **Resistance game files** folder, made from your own copy of the game (PCSA00008 with its update)
+- The free LLVM compiler. The installer offers to install it if it is missing
+
+## Install
+
+1. Unpack `ResistanceRecomp.zip`.
+2. Double-click `Install.bat`.
+3. Press Enter to use the folder it suggests, or type another one.
+4. If it does not find your **Resistance game files** folder by itself, pick it.
+5. Wait while it makes the game. This takes several minutes the first time.
+6. Start **Resistance Burning Skies** from the desktop or the Windows Start menu.
+
+Keep the game files private. They are the game itself, so don't upload or share them.
+
+## Play
+
+| Action | Key |
+| --- | --- |
+| Move / look | W A S D / mouse |
+| Fire / aim | Left / right mouse button |
+| Weapon ability | Middle mouse button or X |
+| Reload | R |
+| Use | F |
+| Switch weapon | 1 or mouse wheel |
+| Axe attack / axe in hand | V / 2 |
+| Grenade / hedgehog | G / H |
+| Jump / crouch | Space / C |
+| Sprint | Shift |
+| Touch prompt | E |
+| Grey Tech | Tab |
+| Pause | Esc |
+| Key Bindings / Graphics | F1 / F2 |
+| Performance numbers | F3 |
+| Full screen on or off | F11 |
+
+Single Player asks which game you want:
+
+- **New Game** opens the normal campaign. Continue is in there too.
+- **New Game +** has every weapon and every mission from the start, with its own save. You still assign the Grey Tech upgrades yourself on the first run.
+
+## Update
+
+When a newer version is out, an **UPDATE NOW** button appears at the top of the menus. If you don't see it, you have the newest version.
+
+Click it or press U. The game closes, downloads the update, makes the new version (usually about a minute) and starts again. Your saves and settings stay. If something goes wrong, the version you had is put back.
+
+## Fix common problems
+
+- **It says the game files are not from the right version:** the port only works with PCSA00008 and its update.
+- **The game could not be made:** open `elf\make_log.txt` in the install folder. The last lines say which step stopped.
+- **The update did not work:** open `update_log.txt` in the install folder, then try again later.
+- **No music or voices:** the folder `recomp\run\ffmpeg` is missing. Run the installer again.
+- **Something else:** the log of the last session is `recomp\run\resistance.log`.
+
+To reinstall, run `Install.bat` again with the same folder. Your saves stay. They are in `recomp\run\save` and `recomp\run\save_ngplus`.
+
+## How it is made
+
+`make.ps1` runs these steps, and skips the ones whose inputs did not change:
+
+1. `link.py` places the game's program and its libraries in memory, as the Vita would.
+2. `mapcode.py` finds all the code: about 42,000 functions.
+3. `arm2c.py` translates that code from the Vita's processor to C.
+4. `gxps.py` and `gxp2glsl.py` translate the graphics programs (shaders) for a PC graphics card.
+5. `recomp\build.ps1` compiles it together with `recomp\rt`, our own replacement for the Vita's system: picture, sound, input and files.
+
+To change something, edit the files in `recomp\rt` and run `make.ps1` again.

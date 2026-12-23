@@ -1,0 +1,1 @@
+cd C:\ResistanceRecomp\recomp; .\build.ps1 2>&1 | select -First 40 | % { "$_" }; $null = .\runtest.ps1 $args[0] 70; $l=Get-Content run\resistance.log; "$($l.Count) lines"; $i=0; for(;$i -lt $l.Count;$i++){ if($l[$i] -match $args[1]){break} }; $l[$i..($l.Count-1)] | ? { $_ -notmatch 'SceLibcMalloc|7ffad|called \d+ times|gpu_alloc|RTMem' } | select -First 150

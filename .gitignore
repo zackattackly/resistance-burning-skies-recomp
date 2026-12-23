@@ -1,0 +1,25 @@
+# Everything is left out unless it is named here: the game, its program, translated code, pictures and saves must never be uploaded.
+/*
+!/.gitignore
+!/README.md
+!/HOWTO.md
+!/version.txt
+!/make.ps1
+!/update.ps1
+!/recomp/
+/recomp/*
+!/recomp/rt/
+!/recomp/guest.h
+!/recomp/*.ps1
+!/tools/
+/tools/*
+!/tools/*.py
+!/tools/nids.txt
+!/dist/
+/dist/*
+!/dist/*.ps1
+!/dist/Install.bat
+!/dist/updates/
+/dist/updates/*
+!/dist/updates/worker.js
+!/dist/updates/wrangler.toml
