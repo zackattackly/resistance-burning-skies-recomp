@@ -53,7 +53,7 @@ Plug in an Xbox or PlayStation controller, or connect it with Bluetooth. You can
 | Weapon ability | Right stick click | R3 |
 | Reload, use, touch prompt | X | Square |
 | Swap to the last gun / axe in hand | Y / Y twice quickly | Triangle / Triangle twice quickly |
-| Weapon wheel | Hold D-pad up | Hold D-pad up |
+| Weapon wheel | Hold Y | Hold Triangle |
 | Axe attack | RB | R1 |
 | Grenade / hedgehog | LB / D-pad down | L1 / D-pad down |
 | Jump / crouch | A / B | Cross / Circle |

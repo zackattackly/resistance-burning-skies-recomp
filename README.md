@@ -494,5 +494,5 @@ New Game resets them at all).
 - Movies are skipped by A, B or Menu too (HOOK 810E02F6). Scenes played by the level itself cannot be skipped by anything yet.
 - Swap (Dec 23, later; replaces "the game's own swap" offline): after a wheel choice the game's swap gave the axe (user log: 0 -> wheel 4, taps 4 <-> 1). input.c wpn_tri: a tap = the gun held before
   (hooks.c last_gun, in_axe_req 4), the wheel opens after 0.2 s. The slot test (810A8276 with 1) always answered -1, so in practice every offline tap goes this way; online the game's swap stays.
-- Controller: Switch weapon twice within 0.35 s = axe (in_axe_req 5; the first press swaps at once); the wheel is its own action B_WHEEL (D-pad up; padbinds.txt "wheel"); L3 on the wheel touches the cube. Look over / lean are gone from the controller (user: aiming peeks by itself).
+- Controller: Switch weapon twice within 0.35 s = axe (in_axe_req 5), held = the wheel; the d-pad's up is free (a wheel button of its own there broke "up" in the menus); L3 on the wheel touches the cube. Look over / lean are gone from the controller (user: aiming peeks by itself).
 - Controller sliders: 0-50 as before, 100 = 2.5 on the game's 0-1 scale. Measured, full stick: 680 degrees a second (166 at 50).

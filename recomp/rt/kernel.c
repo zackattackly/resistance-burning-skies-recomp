@@ -212,8 +212,8 @@ static void kt_pad(u16 *o, u32 *m, const char *s, const char *from) {
         if ((n = kt_word(s, "{forward} {left} {back} {right}"))) { if (in_pad_ps()) o[(*m)++] = 0x25D0; else kt_puts(o, m, "the left stick"); s += n - 1; continue; }
         if ((s == from || s[-1] == ' ') && ((n = kt_word(s, "Enter ")) || (n = kt_word(s, "Backspace ")) || (n = kt_word(s, "Esc ")) || (n = kt_word(s, "Arrows ")))) {
             if (*s == 'A') o[(*m)++] = 0x2195; else { in_padglyph(*s == 'E' && s[1] == 'n' ? 0x1000 : *s == 'B' ? 0x2000 : 0x10, g); for (u16 *q = g; *q; q++) o[(*m)++] = *q; } o[(*m)++] = ' '; s += n - 1; continue; }
-        if (*s == '{') { const char *e = s + 1; while (*e && *e != '}') e++; u32 l = (u32)(e - s - 1), a = 0; for (; *e && a < B_PN; a++) { u32 j = 0; if (kt_len(in_bind_id[a]) != l) continue; while (j < l && (s[1 + j] | 32) == in_bind_id[a][j]) j++; if (j == l) break; }
-            if (*e && a < B_PN) { in_padglyph(in_pad[a], g); int caps = s[1] >= 'A' && s[1] <= 'Z'; for (u16 *q = g; *q; q++) o[(*m)++] = (u16)(caps && *q >= 'a' && *q <= 'z' ? *q - 32 : *q); s = e; continue; } }
+        if (*s == '{') { const char *e = s + 1; while (*e && *e != '}') e++; u32 l = (u32)(e - s - 1), a = 0; for (; *e && a < B_N; a++) { u32 j = 0; if (kt_len(in_bind_id[a]) != l) continue; while (j < l && (s[1 + j] | 32) == in_bind_id[a][j]) j++; if (j == l) break; }
+            if (*e && a < B_N) { in_padglyph(in_pad[a], g); int caps = s[1] >= 'A' && s[1] <= 'Z'; for (u16 *q = g; *q; q++) o[(*m)++] = (u16)(caps && *q >= 'a' && *q <= 'z' ? *q - 32 : *q); s = e; continue; } }
         o[(*m)++] = (u8)*s; } (void)ps;
 }
 enum { KT_N = sizeof kt_full / sizeof *kt_full, KT_LEN = 420 }; static u32 kt_buf, kt_key, kt_hash; static u32 kt_gen[KT_N][2];      /* the text's number + 1, 0 = none yet; [1] controller */

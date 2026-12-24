@@ -124,8 +124,8 @@ static const char *const kt_padtext[][2] = {
     { "UI_NAVHELP_LIST_SCROLL_TOUCH", " " }, { "UI_NAVHELP_INTEL_TOUCH", " " }, { "UI_NAVHELP_INTEL_SC_TOUCH", " " },
     { "UI_CONTROLS_STICK_R", "Right stick  Look" }, { "UI_CONTROLS_SPRINT_DESCRIPTION", "Press {sprint} while moving forward to sprint." }, { "UI_TUT_BD_SPRINT_TUT", "Press {sprint} while moving forward to sprint." },
     { "UI_TUT_BD_GRENADEDRAG", "Hold {grenade}, aim with the right stick and let go for a Targeted Throw." },
-    { "UI_TUT_BD_WEAPONWHEEL", "Hold {wheel} to open the weapon wheel. <br><br>Use {forward} {left} {back} {right} to select a weapon." }, { "UI_TUT_HD_BD_ACQUIRED", "You can use Gray Tech to upgrade weapons.  Hold {wheel} to open the weapon wheel." },
-    { "UI_CONTROLS_DPAD", "{wheel}  Weapon wheel" }, { "UI_TUT_BD_COVER2", "Hold {zoom} behind cover to autopeek in ironsights." }, { "UI_TUT_BD_COVERLR", "Hold {zoom} to autopeek in ironsights." }, { "UI_TUT_BD_COVERH_USE", "Hold {zoom} to autopeek in ironsights.<br>" },
+    { "UI_TUT_BD_WEAPONWHEEL", "Hold {weapon} to open the weapon wheel. <br><br>Use {forward} {left} {back} {right} to select a weapon." }, { "UI_TUT_HD_BD_ACQUIRED", "You can use Gray Tech to upgrade weapons.  Hold {weapon} to open the weapon wheel." },
+    { "UI_CONTROLS_DPAD", " " }, { "UI_TUT_BD_COVER2", "Hold {zoom} behind cover to autopeek in ironsights." }, { "UI_TUT_BD_COVERLR", "Hold {zoom} to autopeek in ironsights." }, { "UI_TUT_BD_COVERH_USE", "Hold {zoom} to autopeek in ironsights.<br>" },
     { "UI_TUT_BD_GT_UPGRADED", "Press Backspace to exit." },
 };
 static const char *const kt_part[][3] = {

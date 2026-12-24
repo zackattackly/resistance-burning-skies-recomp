@@ -1,8 +1,8 @@
 /* The Button Layout page (part of render.c; Dec 23, the user: "a button layout inside the keybinding page but a page to the right"): the controller's side of the key binding page.
-   Right from the keys (arrow at the edge, RB / R1, or a click on "Controller") comes here, Left / LB / L1 goes back. 20 actions in two columns, one button each (input.c in_pad), and
+   Right from the keys (arrow at the edge, RB / R1, or a click on "Controller") comes here, Left / LB / L1 goes back. 19 actions in two columns, one button each (input.c in_pad), and
    (its sensitivities are on the game's Control Options page, hooks.c sens_pad). The controller works both sides: d-pad or left stick, A = choose, B = back, X = clear, View / Share = defaults. */
-enum { PP_ROWS = 10, PP_ACT = 20, PP_N = 20, PP_T0 = 560, PP_T1 = 710, PP_TW = 140, PP_Y = 74, PP_H = 28, PP_C0 = 45, PP_C1 = 495, PP_B = 215, PP_BW = 210 };
-static const u8 pp_a[PP_ACT] = { B_FIRE, B_ZOOM, B_FIRE2, B_JUMP, B_CROUCH, B_RELOAD, B_USE, B_WEAPON, B_WHEEL, B_SPRINT, B_AXE, B_GREN, B_HEDGE, B_DET, B_TOUCH, B_DRONEL, B_DRONER, B_PAUSE, B_TAB, B_AXESW };
+enum { PP_ROWS = 10, PP_ACT = 19, PP_N = 19, PP_T0 = 560, PP_T1 = 710, PP_TW = 140, PP_Y = 74, PP_H = 28, PP_C0 = 45, PP_C1 = 495, PP_B = 215, PP_BW = 210 };
+static const u8 pp_a[PP_ACT] = { B_FIRE, B_ZOOM, B_FIRE2, B_JUMP, B_CROUCH, B_RELOAD, B_USE, B_WEAPON, B_SPRINT, B_AXE, B_GREN, B_HEDGE, B_DET, B_TOUCH, B_DRONEL, B_DRONER, B_PAUSE, B_TAB, B_AXESW };
 static int pp_on, pp_wait, pp_sel; static u32 pp_hit;      /* pp_hit: buttons that went down this frame */
 static void pp_keys(int *ev, int open, int waiting) {      /* the controller's buttons as the page's keys */
     static u32 was; static u64 rep; PAD_ST st; in_pad_sticks(&st); u32 b = in_pad_now(), dir = 0; if (!(b & 15)) { if (st.y > 16000) dir = 1; else if (st.y < -16000) dir = 2; else if (st.x < -16000) dir = 4; else if (st.x > 16000) dir = 8; }
@@ -16,7 +16,7 @@ static int pp_tabs(const int *ev, s32 gx, s32 gy, int edge, int waiting) {      
     if (ev[0x21]) to = 0; if (ev[0x22]) to = 1; if (!pp_on && ev[0x27] && edge) to = 1; if (pp_on && ev[0x25] && pp_sel < PP_ROWS) to = 0; if (to < 0 || to == pp_on) return 0; pp_on = to; return 1;
 }
 static void pp_input(const int *ev, s32 gx, s32 gy) {
-    int hr = -1; for (int c = 0; c < 2; c++) { s32 x = (c ? PP_C1 : PP_C0) + PP_B; if (gx >= x && gx < x + PP_BW && gy >= PP_Y && gy < PP_Y + PP_ROWS * PP_H && (gy - PP_Y) % PP_H < 26) hr = c * PP_ROWS + (gy - PP_Y) / PP_H; }
+    int hr = -1; for (int c = 0; c < 2; c++) { s32 x = (c ? PP_C1 : PP_C0) + PP_B; if (gx >= x && gx < x + PP_BW && gy >= PP_Y && gy < PP_Y + PP_ROWS * PP_H && (gy - PP_Y) % PP_H < 26) hr = c * PP_ROWS + (gy - PP_Y) / PP_H; } if (hr >= PP_ACT) hr = -1;
     if (pp_wait) {
         if (ev[0x1B] || (ev[1] && hr != pp_sel)) { pp_wait = 0; return; } u32 a = pp_a[pp_sel]; if (ev[0x2E]) { in_pad[a] = 0; pp_wait = 0; in_pad_save(); return; }
         u32 h = pp_hit; if (!h) return; h &= ~h + 1; for (u32 i = 0; i < PP_ACT; i++) { u32 o = pp_a[i]; if (o != a && in_pad[o] == h && in_pad_def[o] != in_pad_def[a] && o != B_DRONEL && o != B_DRONER && a != B_DRONEL && a != B_DRONER) in_pad[o] = 0; }      /* actions that share a button from the start may share any */
@@ -24,7 +24,7 @@ static void pp_input(const int *ev, s32 gx, s32 gy) {
     }
     if (hr >= 0) { static s32 lx, ly; if (gx != lx || gy != ly) pp_sel = hr; lx = gx; ly = gy; }
     if (ev[0x26] && pp_sel % PP_ROWS) pp_sel--; if (ev[0x28] && pp_sel % PP_ROWS < PP_ROWS - 1) pp_sel++;
-    if (pp_sel < PP_ACT) { if (ev[0x27] && pp_sel < PP_ROWS) pp_sel += PP_ROWS; else if (ev[0x25] && pp_sel >= PP_ROWS) pp_sel -= PP_ROWS; }
+    if (pp_sel < PP_ACT) { if (ev[0x27] && pp_sel < PP_ROWS) pp_sel += PP_ROWS; else if (ev[0x25] && pp_sel >= PP_ROWS) pp_sel -= PP_ROWS; } if (pp_sel >= PP_ACT) pp_sel = PP_ACT - 1;      /* the last cell is empty */
     if (pp_sel < PP_ACT && (ev[0x0D] || (ev[1] && hr >= 0))) { if (ev[1] && hr >= 0) pp_sel = hr; pp_wait = 1; return; } if (ev[0x2E] && pp_sel < PP_ACT) { in_pad[pp_a[pp_sel]] = 0; in_pad_save(); }
     if (ev[0x74]) { memcpy(in_pad, in_pad_def, sizeof in_pad); in_pad_save(); lg("controller buttons back to the defaults"); }
 }
