@@ -1,8 +1,8 @@
 /* The Button Layout page (part of render.c; Dec 23, the user: "a button layout inside the keybinding page but a page to the right"): the controller's side of the key binding page.
-   Right from the keys (arrow at the edge, RB / R1, or a click on "Controller") comes here, Left / LB / L1 goes back. 19 actions in two columns, one button each (input.c in_pad), and
+   Right from the keys (arrow at the edge, RB / R1, or a click on "Controller") comes here, Left / LB / L1 goes back. 17 actions in two columns, one button each (input.c in_pad), and
    (its sensitivities are on the game's Control Options page, hooks.c sens_pad). The controller works both sides: d-pad or left stick, A = choose, B = back, X = clear, View / Share = defaults. */
-enum { PP_ROWS = 10, PP_ACT = 19, PP_N = 19, PP_T0 = 560, PP_T1 = 710, PP_TW = 140, PP_Y = 74, PP_H = 28, PP_C0 = 45, PP_C1 = 495, PP_B = 215, PP_BW = 210 };
-static const u8 pp_a[PP_ACT] = { B_FIRE, B_ZOOM, B_FIRE2, B_JUMP, B_CROUCH, B_RELOAD, B_USE, B_WEAPON, B_SPRINT, B_AXE, B_GREN, B_HEDGE, B_DET, B_TOUCH, B_DRONEL, B_DRONER, B_PAUSE, B_TAB, B_AXESW };
+enum { PP_ROWS = 9, PP_ACT = 17, PP_N = 17, PP_T0 = 560, PP_T1 = 710, PP_TW = 140, PP_Y = 74, PP_H = 28, PP_C0 = 45, PP_C1 = 495, PP_B = 215, PP_BW = 210 };
+static const u8 pp_a[PP_ACT] = { B_FIRE, B_ZOOM, B_FIRE2, B_JUMP, B_CROUCH, B_RELOAD, B_USE, B_WEAPON, B_SPRINT, B_AXE, B_GREN, B_HEDGE, B_TOUCH, B_DRONEL, B_DRONER, B_PAUSE, B_TAB };
 static int pp_on, pp_wait, pp_sel; static u32 pp_hit;      /* pp_hit: buttons that went down this frame */
 static void pp_keys(int *ev, int open, int waiting) {      /* the controller's buttons as the page's keys */
     static u32 was; static u64 rep; PAD_ST st; in_pad_sticks(&st); u32 b = in_pad_now(), dir = 0; if (!(b & 15)) { if (st.y > 16000) dir = 1; else if (st.y < -16000) dir = 2; else if (st.x < -16000) dir = 4; else if (st.x > 16000) dir = 8; }

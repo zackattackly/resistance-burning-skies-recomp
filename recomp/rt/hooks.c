@@ -34,7 +34,7 @@ void in_psens_save(void) { char p[400], b[64]; u32 n = 0, w; for (int i = 0; i <
     scopy(p, g_root, 300); scopy(p + slen(p), "padsens.txt", 40); HANDLE h = CreateFileA(p, 0x40000000u, 0, 0, 2, 0x80, 0); if (h != (HANDLE)-1) { WriteFile(h, b, n, &w, 0); CloseHandle(h); } lg("[sens] controller: look %d, ads %d, scope %d", in_psens[0], in_psens[1], in_psens[2]); }
 static int sens_mode(void) { return now_us() - in_scope_at < 150000 ? 2 : in_aiming() ? 1 : 0; }
 static float sens_now(int m, float look) { sens_load(); return m && sens_v[m - 1] >= 0 ? sens_v[m - 1] * 0.01f : look; }
-static void sens_back(void) { if (sens_at) { st_u32(sens_at, sens_was); sens_at = 0; } }
+static u32 accel_at, accel_was; static void sens_back(void) { if (accel_at) st_u32(accel_at, accel_was), accel_at = 0; if (sens_at) { st_u32(sens_at, sens_was); sens_at = 0; } }
 /* The page shows the three of the device it was opened with (Dec 23, the user wanted the controller's on this page, not on Button Layout): opened by controller, the sliders are in_psens and
    named "Controller ..." (keytext.h, kernel.c kt_ask). They are filled when the page is chosen (811E486E, "lala(" "List_Controls..."); Look's own command is made unknown to the game then. */
 int sens_pad; static u32 sens_mv; static char sens_mp[160];
@@ -48,7 +48,10 @@ static int sens_cmd(CPU *c, const char *k, const char *a) {      /* a slider of 
 HOOK(8102E67E) { static u32 last; if (c->v.f[0] < 0.3f) return; if (last != c->r[2]) { last = c->r[2]; static int n; if (n < 30) n++, lg("[sens] scope picture %x", c->r[2]); } in_scope_at = now_us(); }
 static void sens_look(CPU *c) {
     sens_back(); int m = sens_mode(); { static int was = -1, n; if (m != was && n < 60) n++, lg("[sens] %s", m == 2 ? "scope" : m ? "aiming" : "look"); was = m; } psens_load(); CPU k = *c; guest_call(c, 0x8115E0A1); c->r[1] = 0; guest_call(c, 0x8115E125); u32 pr = c->r[0]; *c = k; if (!gmem_ok(pr, 0x340)) return;
-    u32 w = ld_u32(pr + 0x330); float f; memcpy(&f, &w, 4); float v = (float)in_psens[m], e = v <= 50 ? v * 0.01f : 0.5f + (v - 50) * 0.04f;      /* Dec 23, the user: more at the top; 50 = the game's middle as before, 100 = 2.5 (the game's own slider ends at 1) */ if (e != f) { sens_at = pr + 0x330; sens_was = w; memcpy(&w, &e, 4); st_u32(sens_at, w); }
+    u32 w = ld_u32(pr + 0x330); float f; memcpy(&f, &w, 4); float v = (float)in_psens[m], e = v <= 50 ? v * 0.01f : 0.5f + (v - 50) * 0.07f;      /* Dec 23, the user: more at the top, twice; 50 = the game's middle as before, 100 = 4 (the game's own slider ends at 1) */
+    /* Look Acceleration (profile +324 bit 8, on from the start; its row went from Control Options on Dec 22): the turn took a second to reach its speed. Off for the look step. lookaccel.txt = on */
+    { static int keep = -1; if (keep < 0) keep = have("lookaccel.txt"); u32 a = ld_u32(pr + 0x324); if (!keep && a & 8) accel_at = pr + 0x324, accel_was = a, st_u32(accel_at, a & ~8u); }
+    if (e != f) { sens_at = pr + 0x330; sens_was = w; memcpy(&w, &e, 4); st_u32(sens_at, w); }
 }
 static void sens_show(CPU *c, u32 mv, const char *path, int all) {      /* all: Look too (the game fills that one itself when the menu is loaded) */
     sens_load(); psens_load(); sens_back(); u32 pl = slen(path); if (pl > 150) return; CPU k = *c;
@@ -92,7 +95,7 @@ HOOK(8118AF3E) {
       if (!t0) t0 = now_us(); if (now_us() - t0 > 5000000) { if (nl < 300) { nl++; lg("[view] last 5 s (mouse %s): %u steps, %u turned without mouse input, %u back-and-forth", r_caught ? "captured" : "free", n, ch, fl); } t0 = now_us(); n = ch = fl = 0; } }
     if (have("looklog.txt")) { static u64 l; if (now_us() - l > 300000) l = now_us(), lg("pitch %f, heading %f", flt(o + 8), flt(o + 16)); } if (first || (x == 0 && y == 0)) return;
     CPU k = *c; guest_call(c, 0x8115E0A1); c->r[1] = 0; guest_call(c, 0x8115E125); u32 pr = c->r[0]; *c = k;
-    float s = 0.5f; u32 fl = 0; if (gmem_ok(pr, 0x340)) { s = flt(pr + 0x330); fl = ld_u32(pr + 0x324); } int sm = sens_mode(); s = 0.05f * (0.25f + 1.5f * sens_now(sm, s)) * (sm ? 0.6f : 1); { static int was = -1, k; if (sm != was && k < 40) k++, lg("[sens] mouse %s: %f degrees a count", sm == 2 ? "scope" : sm ? "ads" : "look", s); was = sm; } static u32 n; if (n < 10) n++, lg("look: mouse %f %f, sensitivity %f, flags %x, pitch %f, heading %f", x, y, s, fl, flt(o + 8), flt(o + 16));
+    float s = 0.5f; u32 fl = 0; if (gmem_ok(pr, 0x340)) { s = flt(pr + 0x330); fl = ld_u32(pr + 0x324); } int sm = sens_mode(); s = sens_now(sm, s); s = 0.05f * (s <= 0.5f ? 0.25f + 1.5f * s : 1 + 6 * (s - 0.5f)) * (sm ? 0.6f : 1);      /* Dec 23: 100 = 4 x the speed of 50 (was 1.75), 50 and below as before */ { static int was = -1, k; if (sm != was && k < 40) k++, lg("[sens] mouse %s: %f degrees a count", sm == 2 ? "scope" : sm ? "ads" : "look", s); was = sm; } static u32 n; if (n < 10) n++, lg("look: mouse %f %f, sensitivity %f, flags %x, pitch %f, heading %f", x, y, s, fl, flt(o + 8), flt(o + 16));
     float q = flt(o + 8) - y * s * (fl & 1 ? -1 : 1), lo = -80, hi = 80; put(o + 8, q < lo ? lo : q > hi ? hi : q); put(o + 16, flt(o + 16) - x * s * (fl & 2 ? -1 : 1));
 }
 

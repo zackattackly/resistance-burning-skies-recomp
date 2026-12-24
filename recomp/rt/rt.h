@@ -50,7 +50,7 @@ void *memcpy(void *, const void *, u64); void *memset(void *, int, u64); void *m
 #define E_TIMEOUT 0x80028005u
 #define E_UID 0x80020008u
 /* key bindings (input.c) */
-enum { B_FWD, B_BACK, B_LEFT, B_RIGHT, B_FIRE, B_ZOOM, B_FIRE2, B_JUMP, B_CROUCH, B_RELOAD, B_USE, B_WEAPON, B_SPRINT, B_AXE, B_GREN, B_HEDGE, B_TOUCH, B_PAUSE, B_TAB, B_UP, B_LLEFT, B_LRIGHT, B_DOWN, B_DRONEL, B_DRONER, B_AXESW, B_DET, B_N };
+enum { B_FWD, B_BACK, B_LEFT, B_RIGHT, B_FIRE, B_ZOOM, B_FIRE2, B_JUMP, B_CROUCH, B_RELOAD, B_USE, B_WEAPON, B_SPRINT, B_AXE, B_GREN, B_HEDGE, B_TOUCH, B_PAUSE, B_TAB, B_UP, B_LLEFT, B_LRIGHT, B_DOWN, B_DRONEL, B_DRONER, B_AXESW, B_DET, B_N };      /* B_AXESW, B_DET: keys only (Dec 23, the user); on the controller the axe = Switch weapon twice, a Burr charge goes off with the button that shot it */
 enum { OPT_FIRE2, OPT_SPRINT, OPT_N }; extern u8 in_opt[OPT_N]; extern const char *const in_opt_name[OPT_N];      /* 0 hold, 1 toggle */
 extern const char *const in_bind_name[B_N], *const in_bind_id[B_N]; extern const u8 in_bind_def[B_N][2]; extern u8 in_bind[B_N][2]; extern volatile int in_binds_open, in_binds_req; extern volatile u64 in_pause_tap, in_back_tap, in_binds_closed;
 extern const u16 in_pad_def[B_N]; extern u16 in_pad[B_N]; extern volatile int in_dev; extern volatile u32 in_bind_gen; void in_pad_save(void), in_padname(u32 m, char *o), in_padglyph(u32 m, u16 *o), in_dev_key(void), in_dev_mouse(s32 x, s32 y); typedef struct { s32 x, y; } PAD_ST; void in_pad_sticks(PAD_ST *s); int in_pad_ps(void), in_pad_on(void); u32 in_pad_now(void);

@@ -622,6 +622,8 @@ static void dodraw(CMD *d) {
             if (d->hbox[2] > 112 && d->hbox[2] < 144 && d->hbox[3] > 112 && d->hbox[3] < 144 && d->hbox[0] > 860 && d->hbox[0] < 940 && g_lasthash != HASH_AXE_BUTTON && !axe_place(d->hbox) && ni < 4) { icx[ni] = d->hbox[0]; icy[ni] = d->hbox[1]; ni++; gr_s = pct / 100.0f; gr_cx = d->hbox[0]; gr_cy = d->hbox[1]; }
             else if (d->hbox[2] <= 32 && d->hbox[3] <= 32) for (u32 i = 0; i < ni; i++) { float dx = d->hbox[0] - icx[i], dy = d->hbox[1] - icy[i]; if (dx * dx + dy * dy < 45 * 45) { gr_s = pct / 100.0f; gr_cx = icx[i]; gr_cy = icy[i]; break; } } }
         { extern u32 r_qlog; if (u && r_qlog && frame == r_qlog - 1 && (f->hash == 0xB3240B23u || f->hash == 0xE32BF268u)) lg("[F8] cube program %08x unit %u: texture %08x at %x", f->hash, u, g_lasthash, d->tex[u][2]); } { extern u32 r_qlog; if (!u && r_qlog && frame <= r_qlog) lg("[F8] frame %u texture %08x at %x quad %d,%d %dx%d vs %08x fs %08x", frame, g_lasthash, d->tex[0][2], (int)d->hbox[0], (int)d->hbox[1], (int)d->hbox[2], (int)d->hbox[3], sh[d->vs].hash, f->hash); }      /* F8 also lists the frame's pictures */
+        if (!u && g_lasthash == 0xFC533C32u) { extern volatile u64 r_wcube_at; r_wcube_at = now_us(); }      /* the wheel's cube */
+        if (!u && g_lasthash == 0x7B19EAB3u) { extern volatile u64 r_burr_at; r_burr_at = now_us(); }      /* the red icon while a Burr charge is out (input.c) */
         if (!u && (g_lasthash == 0x35F642DDu || (g_lasthash == 0x180AF7DEu && d->hbox[0] > 380 && d->hbox[0] < 580 && d->hbox[1] < 300))) { static int keep = -1; if (keep < 0) keep = exists("keepaimsymbols.txt");
             if (g_lasthash == 0x180AF7DEu) { r_launch_t = now_us(); if (!keep && !spec_old()) spec_note(g_lasthash); } if (!keep) return; }
         /* The crosshair is drawn from 8e66644c too, at the middle (d->mid, [cross] log Dec 19): kept.
@@ -877,11 +879,30 @@ static void launch_draw(s32 vx, s32 vy, s32 pw, s32 ph, s32 H) {
     glBindFramebuffer(0x8D40, 0); glViewport(cx, H - top - sz, sz, sz); glDisable(0x0B71); glDisable(0x0B90); glDisable(0x0C11); glDisable(0x0B44); glColorMask(1, 1, 1, 1); glEnable(0x0BE2); glBlendEquationSeparate(0x8006, 0x8006); glBlendFuncSeparate(0x0302, 0x0303, 1, 0x0303);
     glBindProgramPipeline(pipe); glBindVertexArray(vao); glBindTextureUnit(0, tex); glBindSampler(0, 0); glDrawArrays(5, 0, 4); glDisable(0x0BE2);
 }
+/* On the weapon wheel: which button opens Grey Tech (Dec 23, the user), "L3  Grey Tech" by controller, the key otherwise; on a dark plate right of the wheel. Not without the cube
+   (before the first upgrades there is none; r_wcube_at: its picture was drawn), nor once the Grey Tech screen is there. nowheelhint.txt = off. */
+volatile u64 r_wcube_at, r_burr_at;
+static void wheel_hint(s32 H) {
+    extern volatile u64 in_wheel_at, r_cube_at; static int off = -1; if (off < 0) off = exists("nowheelhint.txt"); u64 now = now_us(); if (off || !in_wheel_at || now - in_wheel_at > 100000 || (r_cube_at && now - r_cube_at < 300000) || !r_wcube_at || now - r_wcube_at > 300000 || view[2] < 64) return;
+    float k = view[2] / 960.0f; s32 w = (s32)(200 * k), h = (s32)(34 * k), x = view[0] + (s32)(740 * k), y = view[1] + (s32)(255 * k); u32 now_k = in_dev ? 0x10000u + (u32)in_pad_ps() : in_bind[B_TAB][0] ? in_bind[B_TAB][0] : in_bind[B_TAB][1]; if (!now_k) return;
+    static u32 tex, vs, fs, pipe, vao, *pix, *mask, was; static s32 tw, th; if (!pipe) { gf_load();
+        vs = mk(0x8B31, "#version 450 core\nout gl_PerVertex{vec4 gl_Position;};layout(location=0) out vec2 uv;void main(){vec2 q=vec2(gl_VertexID&1,gl_VertexID>>1);uv=vec2(q.x,1-q.y);gl_Position=vec4(q.x*2-1,1-q.y*2,0,1);}");
+        fs = mk(0x8B30, "#version 450 core\nlayout(binding=0) uniform sampler2D T;layout(location=0) in vec2 uv;layout(location=0) out vec4 c;void main(){c=texelFetch(T,ivec2(uv*textureSize(T,0)),0);}");
+        glGenProgramPipelines(1, &pipe); glUseProgramStages(pipe, 1, vs); glUseProgramStages(pipe, 2, fs); glGenVertexArrays(1, &vao); }
+    if (tw != w || th != h) { if (tex) glDeleteTextures(1, &tex); if (pix) VirtualFree(pix, 0, 0x8000); tw = w; th = h; was = 0; pix = VirtualAlloc(0, (u64)w * h * 8, 0x3000, 4); mask = pix + w * h; glCreateTextures(0x0DE1, 1, &tex); glTextureStorage2D(tex, 1, 0x8058, w, h); } if (!pix) return;
+    if (was != now_k) { was = now_k; memset(pix, 0, (u64)w * h * 8); u32 cream = 0xE8D8AE; char n[24]; if (in_dev) scopy(n, in_pad_ps() ? "L3" : "LS", 4); else in_keyname(now_k, n); const char *t = in_dev ? "Click for Grey Tech" : "Grey Tech";
+        float e = 15 * k, a = gf_width(GF_DIN, e, n), b = gf_width(GF_DIN, e, t), cap = a + 14 * k, all = cap + 8 * k + b, x0 = (w - all) / 2; s32 ty = (s32)(h / 2.0f - e * 0.6f); for (s32 i = 0; i < w * h; i++) pix[i] = 0x17120D;
+        rrect(mask, w, h, x0 - 8 * k, k, x0 + all + 8 * k, h - k, 7 * k, k, 0xC8C8C8, 1.0f); rrect(pix, w, h, x0, 6 * k, x0 + cap, h - 6 * k, 5 * k, 1.5f * k, cream, 1.0f); rrect(mask, w, h, x0, 6 * k, x0 + cap, h - 6 * k, 5 * k, k, 0xFFFFFF, 1.0f);
+        gf_text(pix, w, h, GF_DIN, e, x0 + 7 * k, ty, 0x17120D, n); gf_text(pix, w, h, GF_DIN, e, x0 + cap + 8 * k, ty, cream, t); gf_text(mask, w, h, GF_DIN, e, x0 + cap + 8 * k, ty, 0xFFFFFF, t);
+        for (s32 i = 0; i < w * h; i++) pix[i] = (pix[i] & 0xFFFFFF) | (mask[i] & 255) << 24; glPixelStorei(0x0CF2, 0); glPixelStorei(0x0CF5, 4); glTextureSubImage2D(tex, 0, 0, 0, w, h, 0x80E1, 0x1401, pix); static u32 nl; if (nl++ < 10) lg("[wheel] hint: %s %s", n, t); }
+    glBindFramebuffer(0x8D40, 0); glViewport(x, H - y - h, w, h); glDisable(0x0B71); glDisable(0x0B90); glDisable(0x0C11); glDisable(0x0B44); glColorMask(1, 1, 1, 1); glEnable(0x0BE2); glBlendEquationSeparate(0x8006, 0x8006); glBlendFuncSeparate(0x0302, 0x0303, 1, 0x0303);
+    glBindProgramPipeline(pipe); glBindVertexArray(vao); glBindTextureUnit(0, tex); glBindSampler(0, 0); glDrawArrays(5, 0, 4); glDisable(0x0BE2);
+}
 #include "gfxset.h"
 #include "padpage.h"
 static void binds_draw(s32 W, s32 H) {
     static u64 seen[256]; static int tab, open, sel_r, sel_c, wait, waitup, from_menu; static u32 tex, fbo, tw, th; static u32 *pix; u64 now = now_us();
-    enum { ROWS = 15, NR = B_N + OPT_N, CX0 = 45, CX1 = 495, NAMEW = 205, B1 = 215, B2 = 325, BW = 100, RY = 74, RH = 28 };      /* rows past B_N: the Hold / Toggle options */
+    enum { ROWS = 15, NB = B_N, NR = NB + OPT_N, CX0 = 45, CX1 = 495, NAMEW = 205, B1 = 215, B2 = 325, BW = 100, RY = 74, RH = 28 };      /* rows past NB: the Hold / Toggle options */
     int ev[256] = { 0 }; for (u32 k = 1; k < 256; k++) { u64 t = r_keyt[k]; if (t && t != seen[k]) { if (seen[k] || now - t < 300000) ev[k] = 1; seen[k] = t; } }
     if (testing && !open && exists("bindstest.txt") && frame == 300) ev[0x70] = 1;
     if (testing && open && frame == number("bindsclose.txt")) ev[0x1B] = 1;
@@ -907,8 +928,8 @@ static void binds_draw(s32 W, s32 H) {
         if (ev[0x26] && sel_r > 0) sel_r--; if (ev[0x28] && sel_r < NR - 1) sel_r++;
         if (ev[0x25]) { if (sel_c) sel_c = 0; else if (sel_r >= ROWS) sel_r -= ROWS, sel_c = 1; } if (ev[0x27]) { if (!sel_c) sel_c = 1; else if (sel_r + ROWS < NR) sel_r += ROWS, sel_c = 0; }
         if (hr >= 0) { static s32 lx, ly; if (g_mx != lx || g_my != ly) sel_r = hr, sel_c = hc; lx = g_mx; ly = g_my; }
-        if (sel_r >= B_N) { if ((ev[1] && hr >= 0) || ev[0x0D]) { if (ev[1] && hr >= 0) sel_r = hr, sel_c = hc; if (sel_r >= B_N) { in_opt[sel_r - B_N] = (u8)sel_c; in_bind_save(); lg("%s: %s", in_opt_name[sel_r - B_N], sel_c ? "toggle" : "hold"); } else if (ev[1]) { wait = 1; waitup = 1; } } }      /* an option: click or Enter picks Hold / Toggle */
-        else { if (ev[1] && hr >= 0) { sel_r = hr; sel_c = hc; if (sel_r < B_N) wait = 1, waitup = 1; else { in_opt[sel_r - B_N] = (u8)sel_c; in_bind_save(); } } if (ev[0x0D]) { wait = 1; waitup = 0; }
+        if (sel_r >= NB) { if ((ev[1] && hr >= 0) || ev[0x0D]) { if (ev[1] && hr >= 0) sel_r = hr, sel_c = hc; if (sel_r >= NB) { in_opt[sel_r - NB] = (u8)sel_c; in_bind_save(); lg("%s: %s", in_opt_name[sel_r - NB], sel_c ? "toggle" : "hold"); } else if (ev[1]) { wait = 1; waitup = 1; } } }      /* an option: click or Enter picks Hold / Toggle */
+        else { if (ev[1] && hr >= 0) { sel_r = hr; sel_c = hc; if (sel_r < NB) wait = 1, waitup = 1; else { in_opt[sel_r - NB] = (u8)sel_c; in_bind_save(); } } if (ev[0x0D]) { wait = 1; waitup = 0; }
             if (ev[0x2E]) { in_bind[sel_r][sel_c] = 0; in_bind_save(); } }
         if (ev[0x74]) { memcpy(in_bind, in_bind_def, sizeof in_bind); memset(in_opt, 0, sizeof in_opt); in_bind_save(); lg("key bindings back to the defaults"); }
     }
@@ -924,13 +945,13 @@ static void binds_draw(s32 W, s32 H) {
     if (!tab) for (int q = 0; q < 2; q++) { float x0 = (q ? PP_T1 : PP_T0) * k, x1 = x0 + PP_TW * k, y0 = 28 * k, y1 = 56 * k; const char *n = q ? "Controller  >" : "<  Keyboard"; int pick = q == pp_on;
         rrect(pix, pw, ph, x0, y0, x1, y1, 6 * k, 1.6f * k, CREAM, pick ? 1.0f : 0); float ke = 13 * k, kw = gf_width(GF_DIN, ke, n); gf_text(pix, pw, ph, GF_DIN, ke, (x0 + x1 - kw) / 2, (s32)((y0 + y1) / 2 - ke * 0.6f), pick ? DARK : CREAM, n); }
     if (tab) gs_draw(pix, pw, ph, k, !from_menu); else if (pp_on) pp_draw(pix, pw, ph, k); else for (u32 a = 0; a < NR; a++) {
-        const char *nm = a < B_N ? in_bind_name[a] : in_opt_name[a - B_N]; s32 col = a >= ROWS, row = (s32)a - col * ROWS; float cx = (col ? CX1 : CX0) * k, y = (RY + row * RH) * k;
+        const char *nm = a < NB ? in_bind_name[a] : in_opt_name[a - NB]; s32 col = a >= ROWS, row = (s32)a - col * ROWS; float cx = (col ? CX1 : CX0) * k, y = (RY + row * RH) * k;
         float em = 17 * k, nw = gf_width(GF_TYPE, em, nm); if (nw > NAMEW * k) em *= NAMEW * k / nw;
         gf_text(pix, pw, ph, GF_TYPE, em, cx, (s32)(y + 13 * k - em * 0.62f), CREAM, nm);
         for (int q = 0; q < 2; q++) { float x0 = cx + (q ? B2 : B1) * k, x1 = x0 + BW * k, y1 = y + 25 * k; int on = (s32)a == sel_r && q == sel_c, w8 = on && wait;
-            int pick = a >= B_N && in_opt[a - B_N] == (u8)q;      /* an option's chosen box is filled */
+            int pick = a >= NB && in_opt[a - NB] == (u8)q;      /* an option's chosen box is filled */
             rrect(pix, pw, ph, x0, y, x1, y1, 5 * k, (on ? 2.2f : 1.4f) * k, CREAM, w8 || pick ? 1.0f : on ? 0.22f : 0);
-            char n[24]; if (a >= B_N) scopy(n, q ? "Toggle" : "Hold", 10); else if (w8) scopy(n, "Press a key", 20); else { in_keyname(in_bind[a][q], n); if (!in_bind[a][q]) scopy(n, "-", 4); }
+            char n[24]; if (a >= NB) scopy(n, q ? "Toggle" : "Hold", 10); else if (w8) scopy(n, "Press a key", 20); else { in_keyname(in_bind[a][q], n); if (!in_bind[a][q]) scopy(n, "-", 4); }
             float ke = 12.5f * k, kw = gf_width(GF_DIN, ke, n); if (kw > (BW - 10) * k) { ke *= (BW - 10) * k / kw; kw = gf_width(GF_DIN, ke, n); }
             gf_text(pix, pw, ph, GF_DIN, ke, (x0 + x1 - kw) / 2, (s32)(y + 12.5f * k - ke * 0.6f), w8 || pick ? DARK : on ? 0xFFF4D8 : CREAM, n); }
     }
@@ -975,7 +996,7 @@ static void show(CMD *d) {
     if ((every && frame % every == 0) || (sfrom && frame >= sfrom && frame < sfrom + 8)) { static u8 *p; if (!p) p = VirtualAlloc(0, 4096 * 2400 * 4, 0x3000, 4); glBindFramebuffer(0x8CA8, src); glReadPixels(0, 0, sw, sh2, 0x80E1, 0x1401, p); for (u32 k = 3; k < sw * sh2 * 4; k += 4) p[k] = 255; char n[90]; fmtname(n, "shot_%05u.bmp", frame); bmp(n, p, sw, sh2); if (sfrom && (frame == sfrom || frame == sfrom + 4) && pw > 0 && ph > 0 && pw <= 4096 && ph <= 2400) { glBindFramebuffer(0x8CA8, 0); glReadPixels(x, y, pw, ph, 0x80E1, 0x1401, p); for (u32 k = 3; k < (u32)(pw * ph) * 4; k += 4) p[k] = 255; fmtname(n, "seen_%05u.bmp", frame); bmp(n, p, pw, ph); lg("F8: seen_%05u.bmp = the picture on the screen, after the Graphics settings", frame); } }      /* Dec 21: red lines only on the screen */
     if ((at && frame == at) || frame == g_f8tex) dump_surfaces();      /* F8 (Dec 21): that frame's surfaces too */
     launch_draw(x, y, pw, ph, H); spec_draw(x, y, pw, ph, H); frag_draw(x, y, pw, ph, H);
-    if (!tag_page(W, H)) binds_draw(W, H), upd_draw(W, H); perf_draw(W, H, sw, sh2); perf_frame_end();
+    if (!tag_page(W, H)) binds_draw(W, H), upd_draw(W, H), wheel_hint(H); perf_draw(W, H, sw, sh2); perf_frame_end();
     static int wsh = -1; if (wsh < 0) wsh = exists("winshot.txt");      /* test aid: win_N.bmp = the whole window, with or without the panel */
     if ((perf_on > 0 || wsh) && every && frame % every == 0) { static u8 *q; if (!q) q = VirtualAlloc(0, 4096 * 2400 * 4, 0x3000, 4); glBindFramebuffer(0x8CA8, 0); glReadPixels(0, 0, W, H, 0x80E1, 0x1401, q); for (s32 k = 3; k < W * H * 4; k += 4) q[k] = 255; for (s32 y = 0; y < H / 2; y++) for (s32 i = 0; i < W * 4; i++) { u8 c = q[y * W * 4 + i]; q[y * W * 4 + i] = q[(H - 1 - y) * W * 4 + i]; q[(H - 1 - y) * W * 4 + i] = c; } char n[90]; fmtname(n, "win_%05u.bmp", frame); bmp(n, q, W, H); }      /* test aid: with shots.txt and the panel on, the whole window too */
     if (tmpf) glDeleteFramebuffers(1, &tmpf); SwapBuffers(dc); perf_frame_start();

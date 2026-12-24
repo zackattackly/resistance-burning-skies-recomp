@@ -76,7 +76,7 @@ static const char *const kt_full[][2] = {
     { "UI_HUD_SECONDARY_BULLSEYE", "{fire2} on an enemy to tag" },
     { "UI_HUD_SECONDARY_SHOTGUN", "{fire2} to load crossbow" },
     { "UI_HUD_SECONDARY_CFG", "{fire2} to launch drone" },
-    { "UI_HUD_SECONDARY_SNIPER", "{fire2} to place burr charge, {detonate} to detonate" },
+    { "UI_HUD_SECONDARY_SNIPER", "{fire2} to place burr charge, {fire2} or {detonate} to detonate" },
     { "UI_HUD_SECONDARY_AUGER", "{zoom} for Auger Vision" },
     { "UI_HUD_SECONDARY_ROCKET", "{fire2} on enemies to lock on" },
     { "UI_HUD_AUGER_DEPLOY_SHIELD", "{fire2} to drop shield" },
@@ -108,7 +108,7 @@ static const char *const kt_full[][2] = {
     { "UI_TUT_BD_CARBINESECONDARY", "Hold {fire2} to fire a carbine grenade.<br>" },
     { "UI_TUT_BD_AUGERSECONDARY", "Press {fire2} to deploy an Auger shield.  Auger shields block all projectiles except Auger bolts." },
     { "UI_TUT_BD_HUNTERSECONDARY", "Hold {fire2} to launch a Hunter Drone.<br><br>Steer the drone with {droneleft} and {droneright}." },
-    { "UI_TUT_BD_SIXEYESECONDARY", "Hold {fire2} to place a Burr Charge.  Press {detonate} (or {fire2} again) to detonate the charge.<br>" },
+    { "UI_TUT_BD_SIXEYESECONDARY", "Hold {fire2} to place a Burr Charge.  Press {fire2} again or {detonate} to detonate the charge.<br>" },
     { "UI_TUT_BD_MAULERSECONDARY", "Press {fire2} to switch to exhaust mode, then press {fire} to fire. <br>" },
     { "UI_TUT_BD_SWARMSECONDARY", "Hold {fire2} and sweep the crosshair over enemies to lock multiple targets.<br><br>Hold {zoom} to zoom and keep an enemy in the iron sights to lock multiple rockets onto one target." },
     { "UI_TUT_BD_SPRINT_TUT", "Hold {sprint} and move forward to sprint." },
@@ -119,6 +119,7 @@ static const char *const kt_full[][2] = {
 };
 /* Lines whose controller version is more than other button names (kernel.c kt_pad: {name} = the controller's button, Enter / Backspace / Esc / Arrows become its buttons) */
 static const char *const kt_padtext[][2] = {
+    { "UI_HUD_SECONDARY_SNIPER", "{fire2} to place burr charge, again to detonate" }, { "UI_TUT_BD_SIXEYESECONDARY", "Hold {fire2} to place a Burr Charge.  Press {fire2} again to detonate the charge.<br>" },
     { "UI_LABEL_LOOKSENSITIVITY", "Controller Look" }, { "UI_LABEL_FLIPANALOGSTICKS", "Controller ADS" }, { "UI_LABEL_FLIPTRIGGERS", "Controller Scope" },
     { "UI_NAVHELP_MAIN_TOUCH", " " }, { "UI_NAVHELP_LIST_TOUCH", " " }, { "UI_NAVHELP_COVERFLOW_TOUCH", " " }, { "UI_NAVHELP_OPTIONS_TOUCH", " " }, { "UI_NAVHELP_PAUSE_SP_TOUCH", " " }, { "UI_NAVHELP_PAUSE_MP_TOUCH", " " },
     { "UI_NAVHELP_LIST_SCROLL_TOUCH", " " }, { "UI_NAVHELP_INTEL_TOUCH", " " }, { "UI_NAVHELP_INTEL_SC_TOUCH", " " },

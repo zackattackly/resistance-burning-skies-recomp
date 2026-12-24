@@ -496,3 +496,9 @@ New Game resets them at all).
   (hooks.c last_gun, in_axe_req 4), the wheel opens after 0.2 s. The slot test (810A8276 with 1) always answered -1, so in practice every offline tap goes this way; online the game's swap stays.
 - Controller: Switch weapon twice within 0.35 s = axe (in_axe_req 5), held = the wheel; the d-pad's up is free (a wheel button of its own there broke "up" in the menus); L3 on the wheel touches the cube. Look over / lean are gone from the controller (user: aiming peeks by itself).
 - Controller sliders: 0-50 as before, 100 = 2.5 on the game's 0-1 scale. Measured, full stick: 680 degrees a second (166 at 50).
+- Look Acceleration (profile +324 bit 8): its row went on Dec 22, the setting stayed on, the stick took a second to reach its speed. Cleared for the look step (hooks.c sens_look; lookaccel.txt = on). Controller 100 = 4.0 on the
+  game's scale (~1,050 degrees a second, at once); mouse 100 = 4 x the speed of 50. 50 and below as before.
+- Burr charge: the second fire sets a charge off when one is out (input.c det_press), F still does on the keyboard. "Out" = the game draws its red icon (picture 7B19EAB3, render.c r_burr_at), no longer a count of presses
+  (empty presses counted too). The widget +0x9C728 does not tell. Detonate / Switch to axe are off the controller page only (user), the keyboard keeps both.
+- Weapon wheel: "L3 Click for Grey Tech" / "Tab Grey Tech" beside it (render.c wheel_hint), only while the wheel's cube (picture FC533C32) is drawn. nowheelhint.txt = off.
+- cube_finger: a smooth drag was tried and taken out again; the user wants one side per press.

@@ -52,7 +52,7 @@ void in_keyname(u32 c, char *o) {
 }
 /* ---- the controller's buttons for the same actions (padbinds.txt, "name BITS"; the page's Controller side). Bits as XInput's, 400 / 800 = the triggers.
    The sticks are fixed: left moves, right looks. In menus the buttons are fixed too. A button may do several things that never happen together (as at the start). */
-const u16 in_pad_def[B_N] = { 0, 0, 0, 0, 0x800, 0x400, 0x80, 0x1000, 0x2000, 0x4000, 0x4000, 0x8000, 0x40, 0x200, 0x100, 2, 0x4000, 0x10, 0x20, 0, 0, 0, 0, 4, 8, 0, 2 };      /* no look over / lean on the controller (Dec 23, the user: aiming peeks by itself) */
+const u16 in_pad_def[B_N] = { 0, 0, 0, 0, 0x800, 0x400, 0x80, 0x1000, 0x2000, 0x4000, 0x4000, 0x8000, 0x40, 0x200, 0x100, 2, 0x4000, 0x10, 0x20, 0, 0, 0, 0, 4, 8, 0, 0 };      /* no look over / lean on the controller (Dec 23, the user: aiming peeks by itself) */
 u16 in_pad[B_N]; volatile int in_dev; volatile u32 in_bind_gen;      /* in_dev: 1 = the controller was used last (texts, arrow); in_bind_gen: counts changes (kernel.c writes the texts again) */
 void in_pad_save(void) {
     char p[400], b[2000]; u32 n = 0, w; static const char hx[] = "0123456789ABCDEF"; scopy(p, g_root, 300); scopy(p + slen(p), "padbinds.txt", 40);
@@ -63,7 +63,7 @@ static void pad_load(void) {
     memcpy(in_pad, in_pad_def, sizeof in_pad); char p[400], b[2000]; u32 l = 0; scopy(p, g_root, 300); scopy(p + slen(p), "padbinds.txt", 40); HANDLE h = CreateFileA(p, 0x80000000u, 3, 0, 3, 0, 0); if (h == (HANDLE)-1) return; ReadFile(h, b, 1999, &l, 0); CloseHandle(h); b[l] = 0;
     for (char *s = b; *s;) { char *w = s; while (*w > ' ') w++; for (u32 a = B_FIRE; a < B_N; a++) if (slen(in_bind_id[a]) == (u32)(w - s) && !memcmp(s, in_bind_id[a], (u32)(w - s))) { u32 v = 0; for (char *q = w + (*w == ' '); (*q >= '0' && *q <= '9') || (*q >= 'A' && *q <= 'F'); q++) v = v * 16 + (u32)(*q <= '9' ? *q - '0' : *q - 'A' + 10); in_pad[a] = (u16)v; }
         while (*s && *s != '\n') s++; if (*s) s++; }
-    in_pad[B_UP] = in_pad[B_LLEFT] = in_pad[B_LRIGHT] = 0;      /* older files still name them */
+    in_pad[B_UP] = in_pad[B_LLEFT] = in_pad[B_LRIGHT] = in_pad[B_AXESW] = in_pad[B_DET] = 0;      /* older files still name them */
 }
 int in_pad_ps(void);      /* 1 = a PlayStation controller (or the last one was) */
 void in_padname(u32 m, char *o) {      /* the button's name on the page */
@@ -243,12 +243,13 @@ extern volatile s32 in_weapon;
 /* The swap button (triangle for the game: a tap swaps the two weapon slots, held opens the wheel). Dec 23, the user:
    - After a choice on the wheel a tap gave the axe. Offline (hooks.c in_swap_own; the second slot always read as empty in tests) a tap asks for the gun held
      before instead (in_axe_req 4); to know a tap from the wheel, the game gets the button only after 0.2 s then.
-   - The controller's Switch weapon does the same (held = the wheel), and pressed twice within 0.35 s it takes the axe (in_axe_req 5; the user: "a rapid double tap"; not online, where there is no axe). */
-extern volatile int in_swap_own, in_mp; static int wpn_tri(int play, int alt) {
-    static u64 at, pat; static int was, pass, pwas, dbl; u64 now = now_us(); int own = play && in_swap_own && !in_mp, p = pbound(B_WEAPON), raw = kbound(B_WEAPON, alt) || p;
+   - Pressed twice within 0.35 s on the controller it takes the axe (in_axe_req 5; the user: "a rapid double tap"; not online, where there is no axe).
+   in_wheel_at: the button is held for the wheel and the game stands still for it (render.c wheel_hint). */
+extern volatile int in_swap_own, in_mp; volatile u64 in_wheel_at; static int wpn_tri(int play, int alt) {
+    static u64 at, pat; static int was, pass, pwas, dbl, inplay; u64 now = now_us(); int own = play && in_swap_own && !in_mp, p = pbound(B_WEAPON), raw = kbound(B_WEAPON, alt) || p;
     if (p && !pwas) { if (play && !in_mp && pat && now - pat < 350000) in_axe_req = 5, pat = 0, dbl = 1; else pat = play ? now : 0; } pwas = p;
-    if (raw && !was) at = now, pass = !own; if (!dbl) { if (raw && now - at > 200000) pass = 1; if (!raw && was && !pass && play) in_axe_req = 4; } was = raw; if (!raw) dbl = 0;
-    return raw && pass && !dbl;
+    if (raw && !was) at = now, pass = !own, inplay = play; if (!dbl) { if (raw && now - at > 200000) pass = 1; if (!raw && was && !pass && play) in_axe_req = 4; } was = raw; if (!raw) dbl = 0;
+    if (raw && pass && !dbl && !play && inplay && !in_binds_open) in_wheel_at = now; return raw && pass && !dbl;
 }
 I(sceCtrlReadBufferPositive) {
     enum { SEL = 1, STA = 8, UP = 0x10, RI = 0x20, DO = 0x40, LE = 0x80, L = 0x100, R = 0x200, TRI = 0x1000, CIR = 0x2000, CRO = 0x4000, SQU = 0x8000 }; pad_start();
@@ -327,22 +328,21 @@ static FINGER prompt_finger(int down, FINGER *second) {
 }
 /* second fire: a finger held on the crosshair, or the slide the gun wants (in_drag, hooks.c) */
 extern volatile u32 in_drag; extern volatile u64 in_drag_at;
-/* Burr charge (the Sixeye, weapon 8; hooks.c in_weapon): the second fire held places a charge, the next press fires it. The Detonate key (default F,
-   shared with Use) fires a placed charge with a short second-fire tap; then that press is not Use. Without a charge out the key is Use as before.
-   A charge counts as placed when the second fire was pressed and let go (any length); the next second-fire press (or the key) fires it. Log "[burr]". */
-extern volatile s32 in_weapon; static int det_out, det_take, det_sure; static u64 det_tap, det_from, det_placed;      /* the tap: det_from .. det_tap; det_placed: when the last charge was let go */
-static int det_pulse;      /* Dec 21: a tap while the charge still flies does nothing: pressed in its first second, the key taps 0.1 s on / 0.1 s off until then (the first tap after it sticks fires it) */
-static int det_key(int play, int alt) {           /* before the buttons: 1 = the key is taken from Use this frame */
-    static int kp; int six = play && in_weapon == 8; if (!six) { kp = 0; det_take = 0; return 0; }      /* Dec 21: a charge out stays out while another gun is held */
-    int k = bound(B_DET, alt); if (k && !kp) { u64 n = now_us(), ready = det_placed + 1500000; if (det_out || prompt()) {      /* Dec 22: taps repeat for 0.55 s at least, and until 1.5 s after placing */
-        det_take = det_sure || !det_out; det_out = 0; det_pulse = 1; det_from = n; det_tap = n + 550000; if (det_placed && ready > det_tap) det_tap = ready; lg("[burr] detonate key: touches the charge button for %u ms (placed %u ms ago)", (u32)((det_tap - n) / 1000), det_placed ? (u32)((n - det_placed) / 1000) : 0); }
-        else lg("[burr] detonate key: no charge known to be out"); }      /* the detonation is a touch on the round button at the bottom right (960x544: 730, 490; F8 shot) */ if (!k) det_take = 0; kp = k; return det_take;
+/* Burr charge (the Sixeye, weapon 8; hooks.c in_weapon): the second fire, held or tapped, shoots a charge when it is let go; its next press sets it off (Dec 23, the user: the same button) and
+   is not a second fire; so does the Detonate key (default F, shared with Use: Use when no charge is out). Setting off = touching the round button at the bottom right (960x544: 730, 490; shown all the time the gun is held). A tap while the charge still flies does nothing, so the
+   touches repeat, 0.1 s on / 0.1 s off, for 0.55 s at least and until 1.5 s after the shot. Log "[burr]". */
+extern volatile s32 in_weapon; static u64 det_tap, det_from, det_placed;      /* the touches: det_from .. det_tap; det_placed: when the last charge was shot */
+/* A charge is out while the game shows its red icon (render.c r_burr_at; it comes 50 ms after the shot and goes with the bang), or for 0.4 s after a shot. Before, every press counted as a shot, also without ammunition. */
+extern volatile u64 r_burr_at; static int det_is_out(void) { u64 n = now_us(); return (r_burr_at && n - r_burr_at < 100000) || (det_placed && n - det_placed < 400000); }
+static void det_go(void) { u64 n = now_us(), ready = det_placed + 1500000; det_from = n; det_tap = n + 550000; if (ready > det_tap) det_tap = ready; lg("[burr] set off: touches the charge button for %u ms (shot %u ms ago)", (u32)((det_tap - n) / 1000), (u32)((n - det_placed) / 1000)); }
+static int det_key(int play, int alt) { static int was, take; int k = play && bound(B_DET, alt); if (k && !was && in_weapon == 8 && det_is_out()) take = 1, det_go(); if (!k) take = 0; was = k; return take; }      /* before the buttons: 1 = the key is taken from Use */
+static int det_press(int play, int down) {      /* the button itself, before Hold / Toggle: the press that sets the charge off is taken away */
+    static int was, take; if (down && !was && play && in_weapon == 8 && det_is_out()) take = 1, det_go();
+    was = down; if (!down) take = 0; return down && !take;
 }
-static int det_finger(int play, int f2) {          /* the second fire's down state, with our tap; follows placing */
-    static int prev, mine; static u64 on; u64 now = now_us(); int tap = now < det_tap; if (!(play && in_weapon == 8)) { prev = 0; return f2; }
-    if (f2 && !prev) { on = now; mine = det_out; det_tap = 0; if (det_out) lg("[burr] second fire pressed with a charge out"); }      /* Dec 22: the game may aim again instead of firing the charge, so it still counts as out (the user: "didnt detonate on command") */
-    if (!f2 && prev && now - on >= 20000) { det_out = 1; det_sure = !mine;      /* not sure: the press may have fired the charge; then the key also stays Use */      /* Dec 21: was 250 ms; the game places a charge on a quick press too (user) */ det_placed = now; lg("[burr] charge placed (second fire held %u ms)", (u32)((now - on) / 1000)); }
-    prev = f2; (void)tap; return f2;
+static int det_finger(int play, int f2) {          /* follows the second fire's down state */
+    static int prev; static u64 on; u64 now = now_us(); if (!(play && in_weapon == 8)) { prev = 0; return f2; } if (f2 && !prev) on = now, det_tap = 0;
+    if (!f2 && prev && now - on >= 20000) { det_placed = now; lg("[burr] charge shot (second fire held %u ms)", (u32)((now - on) / 1000)); } prev = f2; return f2;
 }
 static FINGER fire2_finger(int down, FINGER *second) {
     static u64 t0; static u32 way; static int held; u64 now = now_us(); FINGER r = { 0 }; *second = r;
@@ -388,13 +388,13 @@ I(sceTouchRead) {
     static struct { int was; u32 id; } f[8]; static u32 id; u32 p = A(1), n = 0; memset(G(p), 0, 144); st_u64(p, now_us()); if (A(0)) RET(1); int play = in_playing(), alt = key(0x12); STEP *s = script('t', 0);
     static u32 said; if ((in_hud = in_hud_now()) && !said) said = 1, lg("HUD at %x", in_hud);
     { static int was, n; int k = play && bound(B_AXE, alt); if (k && !was && n < 20) { s32 mx = 0, my = 0; int pl = w_place(W_AXE, &mx, &my); n++; lg("[melee] key: button shown %d, place known %d at %d,%d (%s HUD %x)", w_shown(W_AXE), pl, mx, my, in_mp ? "online" : "campaign's", in_hud); mel_log(); } was = k; }
-    FINGER t2 = { 0 }, t[8] = { { s || (r_mouse[2] && (!play || alt) && !in_binds_open), s ? (s32)s->x : r_mouse[0], s ? (s32)s->y : r_mouse[1] }, { play && (bound(B_AXE, alt) || wheel_axe()), 1800, 714 }, fire2_finger(det_finger(play, fire2_mode(play && bound(B_FIRE2, alt), play)), &t2) }; t[7] = t2;      /* mouse, axe, second fire */
+    FINGER t2 = { 0 }, t[8] = { { s || (r_mouse[2] && (!play || alt) && !in_binds_open), s ? (s32)s->x : r_mouse[0], s ? (s32)s->y : r_mouse[1] }, { play && (bound(B_AXE, alt) || wheel_axe()), 1800, 714 }, fire2_finger(det_finger(play, fire2_mode(det_press(play, play && bound(B_FIRE2, alt)), play)), &t2) }; t[7] = t2;      /* mouse, axe, second fire */
     if (t[1].on) w_place(W_AXE, &t[1].x, &t[1].y);
-    t[3] = throw_finger(0, play && bound(B_GREN, alt), W_FRAG, 1800, 478); t[4] = throw_finger(1, play && bound(B_HEDGE, alt) && !det_take && !(in_weapon == 8 && det_out && bound(B_DET, alt))      /* one button for both on the controller */, W_HEDGE, 1800, 242);
+    t[3] = throw_finger(0, play && bound(B_GREN, alt), W_FRAG, 1800, 478); t[4] = throw_finger(1, play && bound(B_HEDGE, alt), W_HEDGE, 1800, 242);
     { extern volatile u64 r_frag_t0, r_ring_drawn; static int gone; u64 now = now_us();      /* a held frag (render.c frag_draw); the log measures the fuse: hold time, and when the game stopped drawing its ring while still held */
       { extern volatile u64 r_hedge_t0; if (t[4].on && !r_hedge_t0) r_hedge_t0 = now; else if (!t[4].on && r_hedge_t0) { lg("[hedge] held %u ms", (u32)((now - r_hedge_t0) / 1000)); r_hedge_t0 = 0; } }      /* a held hedgehog: its spiked circle (render.c) */
       if (t[3].on && !r_frag_t0) { r_frag_t0 = now; gone = 0; } else if (!t[3].on && r_frag_t0) { lg("[frag] held %u ms", (u32)((now - r_frag_t0) / 1000)); r_frag_t0 = 0; }
-      if (r_frag_t0 && !gone && now - r_frag_t0 > 600000 && now - r_ring_drawn > 300000) { gone = 1; lg("[frag] ring no longer drawn %u ms after the press, grenade still held", (u32)((r_ring_drawn - r_frag_t0) / 1000)); } } t[5] = prompt_finger(bound(B_TOUCH, alt), &t[6]); if (play && now_us() >= det_from && now_us() < det_tap && (!det_pulse || (now_us() - det_from) / 100000 % 2 == 0)) t[5] = (FINGER){ 1, 1460, 980 };
+      if (r_frag_t0 && !gone && now - r_frag_t0 > 600000 && now - r_ring_drawn > 300000) { gone = 1; lg("[frag] ring no longer drawn %u ms after the press, grenade still held", (u32)((r_ring_drawn - r_frag_t0) / 1000)); } } t[5] = prompt_finger(bound(B_TOUCH, alt), &t[6]); if (play && now_us() >= det_from && now_us() < det_tap && (now_us() - det_from) / 100000 % 2 == 0) t[5] = (FINGER){ 1, 1460, 980 };
     { extern volatile u64 r_menu_at; if (!play && !r_menu_at && !in_binds_open && !t[0].on && ((in_pad_now() & 0x1010) || key(0x0D) || key(0x20))) t[0] = (FINGER){ 1, 954, 750 }; }      /* the Start screen only takes a touch: A / Menu, Enter or Space touch its button */
     { FINGER q = slot_finger(play); if (q.on && !t[0].on) t[0] = q; }
     { FINGER q = cube_finger(); if (q.on && !t[0].on) t[0] = q; }
