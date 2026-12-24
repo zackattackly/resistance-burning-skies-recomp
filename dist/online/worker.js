@@ -11,10 +11,20 @@ const okTag = t => /^[A-Za-z][A-Za-z0-9_-]{2,15}$/.test(t);
 const text = (s, st = 200) => new Response(s, { status: st, headers: { "cache-control": "no-store" } });
 const lobby = env => env.LOBBY.get(env.LOBBY.idFromName("main"));
 
+// What one internet connection may do (the download is public, so its key is no protection). Far above what a house full of players needs.
+const ASKS = 300, NEWTAGS = 10, ROOMS = 4, MSGS = 1000, BYTES = 2000000;      // requests a minute, new gamertags a day, open rooms at once; packets and bytes a second in a room
+const who = q => { const a = q.headers.get("cf-connecting-ip") || "?"; if (!a.includes(":")) return a; const [l, r] = a.split("::"), x = l ? l.split(":") : [], y = r ? r.split(":") : []; while (r !== undefined && x.length + y.length < 8) x.push("0"); return [...x, ...y].slice(0, 4).map(z => z.replace(/^0+(?=.)/, "")).join(":"); };      // IPv6: a connection owns the first half
+class Gate {      // counts per connection and minute
+  constructor(max) { this.max = max; this.m = new Map(); this.t = 0; }
+  ok(ip) { const t = Math.floor(Date.now() / 60000); if (t !== this.t) { this.t = t; this.m.clear(); } const n = (this.m.get(ip) || 0) + 1; this.m.set(ip, n); return n <= this.max; }
+}
+const front = new Gate(ASKS);
+
 export default { async fetch(q, env) {
   const u = new URL(q.url), [, key, what, name, more] = u.pathname.split("/");
   if (!env.KEY || key !== env.KEY || more !== undefined) return text("not found", 404);
-  if (what === "claim" || what === "rooms") return lobby(env).fetch(new Request("https://lobby/" + what + u.search));
+  const ip = who(q); if (!front.ok(ip)) return text("slow down", 429);
+  if (what === "claim" || what === "rooms") return lobby(env).fetch(new Request("https://lobby/" + what + u.search, { headers: { "x-ip": ip } }));
   if (what === "room" && /^[0-9a-f]{16}$/.test(name || "")) {
     if (q.headers.get("Upgrade") !== "websocket") return text("websocket only", 426);
     return env.ROOM.get(env.ROOM.idFromName(name)).fetch(new Request("https://room/" + name, q));
@@ -45,20 +55,31 @@ const unhex = s => Uint8Array.from(s.match(/../g) || [], x => parseInt(x, 16));
 
 // Gamertags (kept for good) and the open rooms (told again by each room every 10 s; forgotten after 35 s)
 export class Lobby {
-  constructor(state) { this.s = state.storage; this.rooms = new Map(); this.turns = new Map(); }
+  constructor(state) { this.s = state.storage; this.rooms = new Map(); this.turns = new Map(); this.gate = new Gate(ASKS); this.made = new Map(); }
   async fetch(q) {
-    const u = new URL(q.url), what = u.pathname.slice(1);
+    const u = new URL(q.url), what = u.pathname.slice(1), ip = q.headers.get("x-ip") || "?", make = u.searchParams.get("make");
+    if ((what === "claim" || what === "rooms") && !this.gate.ok(ip)) return text("slow down", 429);
     if (what === "claim") {
       const tag = u.searchParams.get("tag") || "", id = (u.searchParams.get("id") || "").toLowerCase();
       if (!okTag(tag) || !/^[0-9a-f]{32}$/.test(id)) return text("bad");
       const k = "tag:" + tag.toLowerCase(), h = hex(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(id))));
       const had = await this.s.get(k); if (had && had !== h) return text("taken");
+      if (!had && !await this.newTag(ip)) return text("later");
       if (!had) { const old = await this.s.get("pc:" + h); if (old) await this.s.delete(old); await this.s.put({ [k]: h, ["pc:" + h]: k }); }      // one name per PC: the old one is free again
+      if (q.headers.get("x-room") && make) {      // a room is being made: not more than ROOMS open ones from one connection
+        const now = Date.now(); let n = 0; for (const [k, m] of this.made) if (now - m.at > 35000 && !this.rooms.has(k)) this.made.delete(k); else if (m.ip === ip && k !== make) n++;
+        if (n >= ROOMS) return text("rooms"); this.made.set(make, { ip, at: now });
+      }
       return text("ok");
     }
-    if (what === "tell") { const r = await q.json(); if (r.gone) this.rooms.delete(r.name); else this.rooms.set(r.name, { ...r, at: Date.now() }); return text("ok"); }
+    if (what === "tell") { const r = await q.json(); if (r.gone) this.rooms.delete(r.name), this.made.delete(r.name); else this.rooms.set(r.name, { ...r, at: Date.now() }); return text("ok"); }
     if (what === "rooms") return new Response(this.list(u.searchParams.get("want")), { headers: { "cache-control": "no-store", "content-type": "application/octet-stream" } });
     return text("not found", 404);
+  }
+  async newTag(ip) {      // new names per connection and day; kept as a hash that means nothing the next day
+    const d = "new:" + Math.floor(Date.now() / 86400000), k = d + ":" + hex(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(d + ip)))).slice(0, 24);
+    if (this.day !== d) { this.day = d; for (const o of (await this.s.list({ prefix: "new:" })).keys()) if (!o.startsWith(d + ":")) await this.s.delete(o); }
+    const n = (await this.s.get(k)) || 0; if (n >= NEWTAGS) return false; await this.s.put(k, n + 1); return true;
   }
   list(want) {      // [count u16] then per room: id 8 bytes (low first), max, players, flags u32, host's tag, attributes
     const now = Date.now(), o = new Out(4096); for (const [k, r] of this.rooms) if (now - r.at > 35000) this.rooms.delete(k);
@@ -75,22 +96,24 @@ export class Room {
   constructor(state, env) { this.env = env; this.p = new Map(); this.gen = 0; this.owner = 0; this.max = 8; this.flag = 0; this.ints = new Map(); this.bin = new Uint8Array(0); this.order = []; this.timer = 0; }
   async fetch(q) {
     this.name = new URL(q.url).pathname.slice(1); const pair = new WebSocketPair(), ws = pair[1]; ws.accept();
-    const c = { ws, id: 0, tag: "", seen: Date.now() };
+    const c = { ws, id: 0, tag: "", seen: Date.now(), ip: who(q), sec: 0, n: 0, b: 0 }; setTimeout(() => { if (!c.id) try { ws.close(1000); } catch { } }, 15000);      // who never says hello is let go
     let line = Promise.resolve();      // one message after the other: hello waits for the gamertag check
-    ws.addEventListener("message", e => { c.seen = Date.now(); if (c.id && typeof e.data !== "string") { try { this.msg(c, e.data); } catch { this.drop(c, 1); } } else line = line.then(() => this.hello(c, e.data)).catch(() => { try { ws.close(1002); } catch {} }); });
+    ws.addEventListener("message", e => { c.seen = Date.now(); if (!this.pace(c, e.data)) return; if (c.id && typeof e.data !== "string") { try { this.msg(c, e.data); } catch { this.drop(c, 1); } } else line = line.then(() => this.hello(c, e.data)).catch(() => { try { ws.close(1002); } catch {} }); });
     const end = () => this.drop(c, 0); ws.addEventListener("close", end); ws.addEventListener("error", end);
     return new Response(null, { status: 101, webSocket: pair[0] });
   }
+  pace(c, d) { const t = Math.floor(Date.now() / 1000); if (t !== c.sec) c.sec = t, c.n = c.b = 0; c.n++; c.b += d.byteLength || d.length || 0; return c.n <= MSGS && c.b <= BYTES; }
   send(c, o) { try { c.ws.send(o.done || o); } catch { } }
   all(o, not) { const d = o.done; for (const c of this.p.values()) if (c !== not) this.send(c, d); }
   no(c, code) { this.send(c, new Out(4).u8(0x80).u8(code)); try { c.ws.close(1000); } catch { } }
-  attr(i) { const n = i.u8(); for (let k = 0; k < n; k++) { const id = i.u16(); this.ints.set(id, i.u32()); } const l = i.u16(); if (l > 256) throw new Error("long"); if (l) this.bin = i.raw(l); }
+  attr(i) { const n = i.u8(); for (let k = 0; k < n; k++) { const id = i.u16(); this.ints.set(id, i.u32()); } if (this.ints.size > 100) throw new Error("many"); const l = i.u16(); if (l > 256) throw new Error("long"); if (l) this.bin = i.raw(l); }
   putAttr(o) { o.u8(this.ints.size); for (const [k, v] of this.ints) o.u16(k).u32(v); return o.u16(this.bin.length).raw(this.bin); }
   mem(o, c) { return o.u16(c.id).u8(0).tag(c.tag).u32(c.join); }
   async hello(c, data) {
     if (typeof data === "string" || c.id) return; const i = new In(data); if (i.u8() !== 1) throw new Error("hello"); if (i.u8() !== VER) return this.no(c, 4);
     const tag = i.tag(), id = hex(i.raw(16)), create = i.u8(), max = i.u8(), flag = i.u32();
-    if (await (await lobby(this.env).fetch(`https://lobby/claim?tag=${encodeURIComponent(tag)}&id=${id}`)).text() !== "ok") return this.no(c, 3);
+    const yes = await (await lobby(this.env).fetch(`https://lobby/claim?tag=${encodeURIComponent(tag)}&id=${id}${create ? "&make=" + this.name : ""}`, { headers: { "x-ip": c.ip, "x-room": "1" } })).text();
+    if (yes !== "ok") return this.no(c, yes === "rooms" ? 2 : 3);
     if (create) { if (this.p.size) return this.no(c, 2); this.max = Math.min(8, Math.max(1, max)); this.flag = flag & ~FULL; this.ints = new Map(); this.bin = new Uint8Array(0); this.order = []; this.attr(i); }
     else { if (!this.p.size) return this.no(c, 2); if (this.p.size >= this.max) return this.no(c, 1); if (this.flag & 0x40000000) return this.no(c, 2); }
     for (const o of [...this.p.values()]) if (o.tag.toLowerCase() === tag.toLowerCase()) { try { o.ws.close(1000); } catch { } this.drop(o, 0); }      // the same player again: the old connection is dead

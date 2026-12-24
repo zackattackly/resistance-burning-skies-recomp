@@ -2,7 +2,7 @@
 Made from the player's own game on this PC: never distribute run\\hud or run\\hd.  Usage: python hd_icons.py HASH [HASH ...]"""
 import sys, os, struct, zlib, subprocess, glob, tempfile
 RUN = r'C:\ResistanceRecomp\recomp\run'
-ESR = r'C:\Users\zackh\OneDrive\Desktop\iso\Brute Force recomp\tools\realesrgan'
+ESR = os.environ.get('REALESRGAN') or os.path.join(os.path.dirname(os.path.abspath(__file__)), 'realesrgan')      # the folder of realesrgan-ncnn-vulkan
 def png_write(fn, w, h, rgba):
     raw = b''.join(b'\0' + rgba[y*w*4:(y+1)*w*4] for y in range(h))
     ck = lambda t, d: struct.pack('>I', len(d)) + t + d + struct.pack('>I', zlib.crc32(t + d) & 0xffffffff)

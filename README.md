@@ -1,5 +1,16 @@
 # Resistance: Burning Skies (PCSA00008) - native PC port
 
+An unofficial fan project that runs the PS Vita game as a normal Windows program, with no emulator. It is not made or approved by Sony or the game's developers.
+
+**No game files are included.** You need your own copy of the game (US version PCSA00008 with update 1.02); the installer makes the program on your PC from it.
+Download `ResistanceRecomp.zip` from the Releases page and follow [HOWTO.md](HOWTO.md). Please do not ask for game files here.
+
+Online play goes through a small server; players connected directly can see each other's internet address, as in most games without their own servers.
+
+The rest of this file is the project's working notes.
+
+## Notes
+
 Goal (user, Dec 16 2026): decompile, then recompile into a native Windows program. No emulation in the result.
 The game is the user's own copy, dumped from their Vita. Never publish anything under game\, elf\, unpacked data or licenses.
 
@@ -511,3 +522,8 @@ New Game resets them at all).
 - Slow diagonals (user, Dec 23; "Closed" test): the look step puts each stick axis through its own speed curve (8118B02A; curve points at look object +88 up / down, +A8 sideways), and a full diagonal is only 0.71 on each. Its hook now
   gives the curve the whole way of the stick and shares the top speed (s2) out by direction. Sensitivity 50, sideways: full diagonal 48 -> 155 degrees a second (straight 226), a 60 % push 33 (straight 48). nodiagfix.txt = the game's.
   look_curve counts 96 % of the way as all of it. A table of the curve was tried first and was wrong (the speed also depends on the pitch and the whole stick).
+
+## Server limits, public project (Dec 23)
+- User: make the GitHub project public. Because the download carries the server's key, dist\online\worker.js now limits one internet connection: 300 requests a minute, 10 new gamertags a day (counter kept as a hash
+  of day + address), 4 open rooms, 1,000 packets and 2 MB a second per player in a room (more is dropped); a connection that never says hello closes after 15 s. A match still holds 8.
+- Tested: worker on this PC (8 in, the 9th refused, tags, rooms, flood), the live server (300 pass, then 429), and a match of two copies through the server only (nodirect.txt): same map, both armed, no faults.
