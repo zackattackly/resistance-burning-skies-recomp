@@ -272,6 +272,11 @@ HOOK(8114AFD0) { weapon_note(c); st_report(); watch_fall(); fall_log(); halt_ste
 /* Is the second fire's aim on? The slow-down is seen only once, at its start; the main sound group (815B2F96) is halved for exactly as long as the aim
    lasts, so that is the signal (g_aim_snd, set below), with 0.3 s after the slow-down was seen for the first frames. */
 volatile int g_aim_snd;
+/* Dec 23: the music slider moves the same volume, so turning the music down in a menu looked like an aim that never ended (g_aim_snd stayed on; tint_fix then kept a match's fade
+   from black: a black world). Now the aim can only start within 1 s of the second fire being down (in_f2_at) and ends at the latest 3 s after it. With the music at 0 there is no volume
+   to watch: there the slow-down starts it and letting go ends it. */
+int old_aimsnd(void) { static int o = -1; if (o < 0) o = have("oldaimsnd.txt"); return o; }      /* oldaimsnd.txt = as before */
+static volatile int g_vol_base, g_vol_zero; static u64 f2_ago(void) { extern volatile u64 in_f2_at; return in_f2_at ? now_us() - in_f2_at : ~0ull; }
 static int duck_now(void) { extern volatile u64 g_slow_at; return g_aim_snd || (g_slow_at && now_us() - g_slow_at < 300000); }
 int in_aim_now(void) { return duck_now(); }      /* input.c: the game is in its hold-and-release aim (a projectile's second fire) */
 /* for now only logged: a value that changes (per object and kind) is written to the log with whether the aim is on */
@@ -285,10 +290,13 @@ out:; static u32 na; int am = duck_now(); if (am ? na++ < 300 : n++ < 300) lg("[
    lowered event pitch is set back to none and that volume keeps its value from before the aim. keepduck.txt = the game's sound. */
 static int keepduck = -1;
 HOOK(8158C1B8) { if (keepduck < 0) keepduck = have("keepduck.txt"); if (!keepduck && duck_now() && c->v.f[0] < -0.0001f) { static int n; if (n < 10) n++, lg("[duck] event %08x pitch %.3f (units %u) during the aim: none", c->r[0], c->v.f[0], c->r[2]); c->v.f[0] = 0; } }
+static int have_volramp(void) { static int on = -1; if (on < 0) on = have("volramp.txt"); return on; }
 HOOK(815B2F96) { if (keepduck < 0) keepduck = have("keepduck.txt"); static u32 obj[16]; static float before[16], last[16]; static u64 since[16]; float v = c->v.f[0]; u64 t = now_us(); u32 i = 0;
     while (i < 16 && obj[i] && obj[i] != c->r[0]) i++; if (i == 16) return; if (!obj[i]) { obj[i] = c->r[0]; before[i] = -1; last[i] = v; since[i] = t; }
+    if (have_volramp()) { static u64 t0; if (!t0) t0 = t; if (t - t0 > 20000000) { float k = 1.0f - (float)(t - t0 - 20000000) / 400000.0f; v = c->v.f[0] = k > 0 ? v * k : 0; } }      /* test aid volramp.txt: the music slider turned down 20 s after the start */
+    if (i == 0) { if (g_vol_base) g_vol_base = 0, before[0] = v; g_vol_zero = before[0] >= 0 && before[0] < 0.01f; }
     int am = duck_now(); { static int q; static float lv = -9; if (q < 60 && v != lv) q++, lv = v, lg("[duck] main volume %08x %.3f (steady %.3f)%s", c->r[0], v, before[i], am ? " aiming" : ""); }
-    if (i == 0 && before[i] > 0) { int on = v < before[i] * 0.75f; if (on != g_aim_snd) { g_aim_snd = on; lg("[duck] aim sound %s", on ? "on" : "off"); } am = duck_now(); }
+    if (i == 0 && before[i] > 0) { int on = v < before[i] * 0.75f && (old_aimsnd() || g_aim_snd || f2_ago() < 1000000); if (on != g_aim_snd) { g_aim_snd = on; lg("[duck] aim sound %s", on ? "on" : "off"); } am = duck_now(); }
     if (!am) { if (v != last[i]) { last[i] = v; since[i] = t; } else if (t - since[i] > 150000) before[i] = v; return; }
     if (!keepduck && before[i] >= 0 && v < before[i] - 0.001f) c->v.f[0] = before[i]; }
 /* FMOD EventI::setVolume (8158C04C: s0 volume): the events are halved during the aim; each keeps its volume from before (the newest 512 events). */
@@ -335,6 +343,8 @@ volatile u64 g_slow_first, g_slow_at;      /* when the slow-down was first seen 
 void no_slowmo(void) { ng_tick();          /* every picture (gxm.c), the look step may not run while a second fire aims */
     static int keep = -1; if (keep < 0) keep = have("keepslowmo.txt"); float s = flt(0x81FE0A2C), e = flt(0x81FE0A28); static u32 n, caps;
     if ((s > 0.3f && s < 0.95f) || (e > 0.3f && e < 0.999f)) { if (!g_slow_first) { g_slow_first = now_us(); if (have("watchslow.txt")) { void watch_all(u32, u32, int, int); watch_all(0x81FE0A2C, 0x81FE0A28, 80, 0xF); } } { extern volatile u64 g_slow_at; g_slow_at = now_us(); } if (n++ < 20) lg("[slowmo] the game slowed to %.2f (eased %.2f)%s", s, e, keep ? "" : ", put back to 1"); if (!keep) { put(0x81FE0A2C, 1.0f); put(0x81FE0A28, 1.0f); } }
+    if (g_vol_zero && !g_aim_snd && g_slow_at && now_us() - g_slow_at < 300000 && f2_ago() < 300000) g_aim_snd = 1, lg("[duck] aim on (music off: by the slow-down)");
+    if (g_aim_snd && !old_aimsnd() && f2_ago() > (g_vol_zero ? 500000 : 3000000)) { g_aim_snd = 0; g_vol_base = 1; lg("[duck] aim off: the second fire was let go"); }
     { extern volatile int g_aim_snd; static u64 on_at, off_at; static int was; u64 tn = now_us(); if (g_aim_snd && !was) on_at = tn; if (!g_aim_snd && was) off_at = tn; was = g_aim_snd;
       if (caps == 0 && g_aim_snd && tn - on_at > 700000) { caps = 1; g_cap_req = 0; caps = 1; } if (0) { caps = 1; g_cap_req = 1; lg("[slowmo] a frame while the second fire aims:"); }
       if (0 && caps == 1 && !g_aim_snd && off_at && tn - off_at > 2000000) { caps = 2; g_cap_req = 1; lg("[slowmo] a frame 2 s after the aim:"); }}

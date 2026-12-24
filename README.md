@@ -527,3 +527,9 @@ New Game resets them at all).
 - User: make the GitHub project public. Because the download carries the server's key, dist\online\worker.js now limits one internet connection: 300 requests a minute, 10 new gamertags a day (counter kept as a hash
   of day + address), 4 open rooms, 1,000 packets and 2 MB a second per player in a room (more is dropped); a connection that never says hello closes after 15 s. A match still holds 8.
 - Tested: worker on this PC (8 in, the 9th refused, tags, rooms, flood), the live server (300 pass, then 429), and a match of two copies through the server only (nodirect.txt): same map, both armed, no faults.
+
+## Black world in a match, music slider (Dec 23, v0.2.5)
+- Turning the Music slider down looked like the start of a second-fire aim (same main volume, 815B2F96), so the "aim" never ended: the slider had no effect and tint_fix kept the colours of the match's fade from black.
+  Now the aim starts only within 1 s of the second fire being down (in_f2_at) and ends 3 s after it at the latest; with music at 0 the slow-down starts it. Kept colours near 0 are not put in. oldaimsnd.txt = as before.
+- Tested: a match with the music turned to 0 (world drawn), aiming with music on and off (no orange tint), menu sound recorded: Music 0 leaves only the background rumble, Sound 0 silences it, Dialogue's own test clicks go to 0.
+  Not tested: dialogue in a mission with its slider down. Test aid: volramp.txt.

@@ -248,6 +248,7 @@ I(sceGxmFinish) { RET(0); }
 I(sceGxmPadHeartbeat) { RET(0); }
 /* The orange tint while a second fire aims: the last colour pass (fragment program dc39c163, 48 bytes of half-float settings: a colour matrix and
    its tone values) gets other settings from the game during the aim. Then the settings it had just before the aim are put in. keeptint.txt = the game's. */
+static float half_abs(u16 h) { u32 e = h >> 10 & 31, m = h & 1023, u; float f; if (e == 31) return 0; if (!e) return m / 16777216.0f; u = (e + 112) << 23 | m << 13; memcpy(&f, &u, 4); return f; }
 static void tint_fix(void) {
     static u32 lastfp, istint; static u8 saved[48]; static int have_saved, keep = -1; extern volatile int g_aim_snd;
     if (keep < 0) { char b[400]; extern char g_root[]; int n = 0; while (g_root[n]) { b[n] = g_root[n]; n++; } memcpy(b + n, "keeptint.txt", 13); keep = GetFileAttributesA(b) != 0xFFFFFFFF; } if (keep) return;
@@ -257,6 +258,8 @@ static void tint_fix(void) {
     /* after the aim the game fades its tint out: the usual settings stay in until the game's are back to them (at most 4 s) */
     static u64 off_at; static int was; u64 tn = now_us(); if (!g_aim_snd && was) off_at = tn; was = g_aim_snd;
     if (!g_aim_snd && (!have_saved || !off_at || tn - off_at > 4000000 || !memcmp(saved, G(gx.s.fub), 48))) { off_at = 0; memcpy(saved, G(gx.s.fub), 48); have_saved = 1; return; }
+    /* settings kept from a fade out of or into black (their sum is near 0; usual ones 4.5 and up) are not put in (Dec 23). Not a comparison with the game's: the aim's own are far larger */
+    { float a = 0, b = 0; for (int i = 0; i < 24; i++) a += half_abs(((u16 *)saved)[i]), b += half_abs(((u16 *)G(gx.s.fub))[i]); static int n; if (n < 6 && have_saved && memcmp(saved, G(gx.s.fub), 48)) n++, lg("[tint] kept settings %.3f, the game's %.3f", a, b); int old_aimsnd(void); if (!old_aimsnd() && a < 1.5f && b > a) { have_saved = 0; return; } }
     if (have_saved && memcmp(saved, G(gx.s.fub), 48)) { static int n; if (n < 3) n++, lg("[tint] the aim's colour settings replaced by the usual ones"); memcpy(G(gx.s.fub), saved, 48); }
 }
 static void draw(CPU *c, u32 prim, u32 ifmt, u32 idx, u32 count, u32 streams) { gx.draws++; tint_fix(); r_draw(prim, ifmt, idx, count, streams); if (g_cap) cap_draw(prim, ifmt, idx, count, streams); }

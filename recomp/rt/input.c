@@ -182,7 +182,7 @@ int in_toggle(int which, int down, int play, int moving) {
 }
 /* Weapon ability toggled (in_opt OPT_FIRE2): only the hold-and-release projectiles (the game enters its aim, hooks.c in_aim_now) stay held after the key
    is let go; then left click (or the ability key again) lets go = fires, and that click does not fire the gun (in_f2_block). Other guns: as held. */
-volatile int in_f2_block;
+volatile int in_f2_block; volatile u64 in_f2_at;      /* in_f2_at: when the second fire was last down (hooks.c: only then can the game be in its aim) */
 static int fire2_mode(int down, int play) {
     static int latched, prev, mprev, pad; static u64 up_at; if (down && !prev) pad = pbound(B_FIRE2) != 0; int opt = pad ? in_popt[OPT_FIRE2] : in_opt[OPT_FIRE2];      /* the device that pressed decides */
     if (!bind_loaded) in_bind_load(); int m = r_keys[1] != 0 || pbound(B_FIRE), click = m && !mprev; if (!m && mprev) up_at = now_us(); mprev = m; int gone = !m && now_us() - up_at > 150000;      /* a short click still counts as pressed for 50 ms */
@@ -196,6 +196,7 @@ static int fire2_mode(int down, int play) {
     if (held) { held = 0; if (in_aim_now()) { latched = 1; in_f2_block = 1; lg("[fire2] aim held by toggle; left click fires"); return 1; } }
     return 0;
 }
+static int f2_note(int on, int play) { if (on && play) in_f2_at = now_us(); return on; }
 /* Finding the sprint state each session (it is not in the player object; in one session it sat at player -94): at a sprint press the 256 KB around the
    player are kept; 0.3 s later every word that went 4 -> 3 with the word 8 bytes before it changed too is a candidate ("[sprintfind]"). With watchsprint.txt
    the first candidate gets write watches (it and the word before; "[watch]" lines show who ends the sprint). */
@@ -404,7 +405,7 @@ I(sceTouchRead) {
     static struct { int was; u32 id; } f[8]; static u32 id; u32 p = A(1), n = 0; memset(G(p), 0, 144); st_u64(p, now_us()); if (A(0)) RET(1); int play = in_playing(), alt = key(0x12); STEP *s = script('t', 0);
     static u32 said; if ((in_hud = in_hud_now()) && !said) said = 1, lg("HUD at %x", in_hud);
     { static int was, n; int k = play && bound(B_AXE, alt); if (k && !was && n < 20) { s32 mx = 0, my = 0; int pl = w_place(W_AXE, &mx, &my); n++; lg("[melee] key: button shown %d, place known %d at %d,%d (%s HUD %x)", w_shown(W_AXE), pl, mx, my, in_mp ? "online" : "campaign's", in_hud); mel_log(); } was = k; }
-    FINGER t2 = { 0 }, t[8] = { { s || (r_mouse[2] && (!play || alt) && !in_binds_open), s ? (s32)s->x : r_mouse[0], s ? (s32)s->y : r_mouse[1] }, { play && (bound(B_AXE, alt) || wheel_axe()), 1800, 714 }, fire2_finger(det_finger(play, fire2_mode(det_press(play, play && bound(B_FIRE2, alt)), play)), &t2) }; t[7] = t2;      /* mouse, axe, second fire */
+    FINGER t2 = { 0 }, t[8] = { { s || (r_mouse[2] && (!play || alt) && !in_binds_open), s ? (s32)s->x : r_mouse[0], s ? (s32)s->y : r_mouse[1] }, { play && (bound(B_AXE, alt) || wheel_axe()), 1800, 714 }, fire2_finger(det_finger(play, f2_note(fire2_mode(det_press(play, play && bound(B_FIRE2, alt)), play), play)), &t2) }; t[7] = t2;      /* mouse, axe, second fire */
     if (t[1].on) w_place(W_AXE, &t[1].x, &t[1].y);
     t[3] = throw_finger(0, play && bound(B_GREN, alt), W_FRAG, 1800, 478); t[4] = throw_finger(1, play && bound(B_HEDGE, alt), W_HEDGE, 1800, 242);
     { extern volatile u64 r_frag_t0, r_ring_drawn; static int gone; u64 now = now_us();      /* a held frag (render.c frag_draw); the log measures the fuse: hold time, and when the game stopped drawing its ring while still held */
