@@ -26,7 +26,7 @@ static void sens_load(void) { if (sens_ok) return; sens_ok = 1; char p[400], b[6
 volatile int in_mpmenu; void in_psens_save(void); static void sens_save(void) { if (sens_dirty & 2) in_psens_save(); if (!(sens_dirty & 1)) { sens_dirty = 0; return; } sens_dirty = 0; char p[400], b[64]; int n = 0; for (int i = 0; i < 2; i++) { int v = sens_v[i]; if (v < 0) { b[n++] = '-'; b[n++] = '1'; } else { if (v > 99) b[n++] = (char)('0' + v / 100); if (v > 9) b[n++] = (char)('0' + v / 10 % 10); b[n++] = (char)('0' + v % 10); } b[n++] = i ? '\n' : ' '; }
     u32 w; HANDLE h = CreateFileA(sens_path(p), 0x40000000u, 0, 0, 2, 0x80, 0); if (h != (HANDLE)-1) { WriteFile(h, b, n, &w, 0); CloseHandle(h); } lg("[sens] saved: ads %d, scope %d", sens_v[0], sens_v[1]); }
 /* The controller has its own three (Look, ADS, Scope; Dec 23, the user), set on the same page when it is opened by controller, kept in padsens.txt: 0-100, 50 = the game's middle */
-int in_psens[3] = { 50, 50, 50 }; static int psens_ok;
+int in_psens[3] = { 60, 50, 70 };      /* the user's own (Dec 23) */ static int psens_ok;
 static void psens_load(void) { if (psens_ok) return; psens_ok = 1; char p[400], b[64] = { 0 }; u32 n = 0; scopy(p, g_root, 300); scopy(p + slen(p), "padsens.txt", 40); HANDLE h = CreateFileA(p, 0x80000000u, 3, 0, 3, 0, 0); if (h == (HANDLE)-1) return; ReadFile(h, b, 60, &n, 0); CloseHandle(h);
     int i = 0; for (char *q = b; *q && i < 3;) if (*q >= '0' && *q <= '9') { int v = 0; while (*q >= '0' && *q <= '9' && v < 1000) v = v * 10 + *q++ - '0'; in_psens[i++] = v > 100 ? 100 : v; } else q++; }
 void in_psens_load(void) { psens_load(); }

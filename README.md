@@ -478,7 +478,7 @@ New Game resets them at all).
 
 ### Weapon switching as on the Vita, full controller support (Dec 23; tested by script, not yet with a real controller)
 - Switching (replaces the notes above on the wheel going through all guns): a tap of Switch weapon or one scroll = the game's own swap with the previous gun (none at a mission's start); held = the weapon wheel. wheelallguns.txt = the old cycle.
-- Button Layout = the page right of Key Bindings (padpage.h, padbinds.txt): 22 actions. The user will choose the defaults: input.c `in_pad_def`.
+- Button Layout = the page right of Key Bindings (padpage.h, padbinds.txt): 22 actions. Defaults = the user's own layout, options and sensitivity (60 / 50 / 70) since Dec 23: input.c `in_pad_def`, `in_popt_def`, hooks.c `in_psens`.
 - The device used last (`in_dev`; connecting a controller counts) decides the names in the game's texts (kernel.c kt_ask, HOOK 8130E534: keys by alias, texts written live) and the touch sign: E, or the button (render.c sg_*: PlayStation signs, or X A B Y).
 - The right stick: the game ignores the first 41 % of the way; `look_curve` lays the whole way over 41-100 %. Measured with slider 50: turning starts right past the small dead zone. Sliders 0 / 100: about a quarter / double.
 - Screens that know only touch: Start (A, Enter), the weapon wheel (`slot_finger`: either stick), Grey Tech (`cube_finger`: A opens, d-pad / stick / W A S D turn, A unlocks, LB / RB or Q / E change the weapon).

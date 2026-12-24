@@ -50,12 +50,12 @@ Plug in an Xbox or PlayStation controller, or connect it with Bluetooth. You can
 | --- | --- | --- |
 | Move / look | Left / right stick | Left / right stick |
 | Fire / aim | RT / LT | R2 / L2 |
-| Weapon ability (press again to set off a Burr charge) | Right stick click | R3 |
+| Weapon ability (press again to set off a Burr charge) | D-pad down | D-pad down |
 | Reload, use, touch prompt | X | Square |
 | Swap to the last gun / axe in hand | Y / Y twice quickly | Triangle / Triangle twice quickly |
 | Weapon wheel | Hold Y | Hold Triangle |
-| Axe attack | RB | R1 |
-| Grenade / hedgehog | LB / D-pad down | L1 / D-pad down |
+| Axe attack | Right stick click | R3 |
+| Grenade / hedgehog | RB / LB | R1 / L1 |
 | Jump / crouch | A / B | Cross / Circle |
 | Sprint | Left stick click | L3 |
 | Grey Tech | View | Share |
@@ -64,7 +64,7 @@ Plug in an Xbox or PlayStation controller, or connect it with Bluetooth. You can
 
 On the weapon wheel, point either stick at the weapon and let go of the button. Clicking the left stick (L3) there opens Grey Tech. On the Grey Tech screen, A opens the cube, the D-pad or a stick turns it, A unlocks the upgrade, and LB / RB change the weapon.
 
-To change the buttons, open **Options > Key Bindings / Button Layout** and go one page to the right (RB / R1, or click **Controller**). At the bottom of that page you choose Hold or Toggle for the weapon ability and sprint (sprint starts as Toggle: click once to run, again to stop). Sprint always stops when you let go of forward. Look acceleration Off / On is there too: On makes a turn build up over about a second. The controller has its own Look, ADS and Scope sensitivity: open **Options > Control Options** with the controller and the sliders there are the controller's. 50 is the game's normal speed, 100 about six times that.
+To change the buttons, open **Options > Key Bindings / Button Layout** and go one page to the right (RB / R1, or click **Controller**). At the bottom of that page you choose Hold or Toggle for the weapon ability and sprint (both start as Toggle: click once to sprint, again to stop; press once to aim an ability, then fire). Sprint always stops when you let go of forward. Look acceleration Off / On is there too: On makes a turn build up over about a second. The controller has its own Look, ADS and Scope sensitivity: open **Options > Control Options** with the controller and the sliders there are the controller's. They start at 60, 50 and 70. 50 is the game's normal speed, 100 about eight times that.
 
 To change how fast the mouse turns, open **Options > Control Options**. Look, ADS (aiming down sights) and Scope each have their own slider. The pause menu has the same options, also in online matches.
 

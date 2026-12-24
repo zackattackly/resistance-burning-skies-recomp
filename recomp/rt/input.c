@@ -52,8 +52,8 @@ void in_keyname(u32 c, char *o) {
 }
 /* ---- the controller's buttons for the same actions (padbinds.txt, "name BITS"; the page's Controller side). Bits as XInput's, 400 / 800 = the triggers.
    The sticks are fixed: left moves, right looks. In menus the buttons are fixed too. A button may do several things that never happen together (as at the start). */
-const u16 in_pad_def[B_N] = { 0, 0, 0, 0, 0x800, 0x400, 0x80, 0x1000, 0x2000, 0x4000, 0x4000, 0x8000, 0x40, 0x200, 0x100, 2, 0x4000, 0x10, 0x20, 0, 0, 0, 0, 4, 8, 0, 0 };      /* no look over / lean on the controller (Dec 23, the user: aiming peeks by itself) */
-const u8 in_popt_def[POPT_N] = { 0, 1, 0 }; u8 in_popt[POPT_N]; static const char *const popt_id[POPT_N] = { "fire2mode", "sprintmode", "lookaccel" };      /* the controller's own Hold / Toggle (Dec 23): sprint starts as Toggle, a stick click is hard to hold */
+const u16 in_pad_def[B_N] = { 0, 0, 0, 0, 0x800, 0x400, 2, 0x1000, 0x2000, 0x4000, 0x4000, 0x8000, 0x40, 0x80, 0x200, 0x100, 0x4000, 0x10, 0x20, 0, 0, 0, 0, 4, 8, 0, 0 };      /* the user's own layout (Dec 23: "make it the default"); no look over / lean on the controller (Dec 23, the user: aiming peeks by itself) */
+const u8 in_popt_def[POPT_N] = { 1, 1, 0 }; u8 in_popt[POPT_N]; static const char *const popt_id[POPT_N] = { "fire2mode", "sprintmode", "lookaccel" };      /* the controller's own Hold / Toggle (Dec 23): sprint starts as Toggle, a stick click is hard to hold */
 u16 in_pad[B_N]; volatile int in_dev; volatile u32 in_bind_gen;      /* in_dev: 1 = the controller was used last (texts, arrow); in_bind_gen: counts changes (kernel.c writes the texts again) */
 void in_pad_save(void) {
     char p[400], b[2000]; u32 n = 0, w; static const char hx[] = "0123456789ABCDEF"; scopy(p, g_root, 300); scopy(p + slen(p), "padbinds.txt", 40);
