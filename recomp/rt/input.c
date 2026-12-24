@@ -242,7 +242,8 @@ static int mkey(u32 k) {
 static float root(float v) { float r = v > 1 ? v : 1; for (int i = 0; i < 12; i++) r = 0.5f * (r + v / r); return r; }
 static void look_curve(PAD *d) {
     static int off = -1; if (off < 0) off = have("nolookcurve.txt"); if (off) return; float x = d->x[2] / 32767.0f, y = d->x[3] / 32767.0f, m = x * x + y * y; if (m < 0.0004f) { d->x[2] = d->x[3] = 0; return; }
-    m = root(m); float w = m > 1 ? 1 : m, k = (0.41f + 0.59f * w) / m; x *= k; y *= k; x = x > 1 ? 1 : x < -1 ? -1 : x; y = y > 1 ? 1 : y < -1 ? -1 : y; d->x[2] = (s16)(x * 32767); d->x[3] = (s16)(y * 32767);
+    m = root(m); float w = m / 0.96f; w = w > 1 ? 1 : w; float k = (0.41f + 0.59f * w) / m; x *= k; y *= k;      /* 96 % of the way counts as all of it: sticks do not reach the edge in every direction (Dec 23). Diagonals: hooks.c 8118B02A */
+    x = x > 1 ? 1 : x < -1 ? -1 : x; y = y > 1 ? 1 : y < -1 ? -1 : y; d->x[2] = (s16)(x * 32767); d->x[3] = (s16)(y * 32767);
 }
 extern volatile s32 in_weapon;
 /* The swap button (triangle for the game: a tap swaps the two weapon slots, held opens the wheel). Dec 23, the user:

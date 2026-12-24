@@ -508,3 +508,6 @@ New Game resets them at all).
 - Sprint ends the moment forward is let go (user, Dec 23), keyboard and controller, Hold and Toggle: crouch tap (input.c "lost"), and with nothing else pushed the real speed (physics body [player +1F0] +1B0, +1B4) is
   cleared for 0.15 s inside the game's step (hooks.c halt_step): 5.85 -> 0 in one step instead of a 0.33 s slide. Clearing only the copy (+6F0) let the slide come back. Not in the air. sprintslide.txt = the game's slide.
   The crouch-sprint trick is left alone (glitch). Test copies: run at most what is needed, a leftover texdump.txt looks like a 2 s freeze.
+- Slow diagonals (user, Dec 23; "Closed" test): the look step puts each stick axis through its own speed curve (8118B02A; curve points at look object +88 up / down, +A8 sideways), and a full diagonal is only 0.71 on each. Its hook now
+  gives the curve the whole way of the stick and shares the top speed (s2) out by direction. Sensitivity 50, sideways: full diagonal 48 -> 155 degrees a second (straight 226), a 60 % push 33 (straight 48). nodiagfix.txt = the game's.
+  look_curve counts 96 % of the way as all of it. A table of the curve was tried first and was wrong (the speed also depends on the pitch and the whole stick).
