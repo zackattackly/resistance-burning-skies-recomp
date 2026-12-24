@@ -64,7 +64,7 @@ Plug in an Xbox or PlayStation controller, or connect it with Bluetooth. You can
 
 On the weapon wheel, point either stick at the weapon and let go of the button. Clicking the left stick (L3) there opens Grey Tech. On the Grey Tech screen, A opens the cube, the D-pad or a stick turns it, A unlocks the upgrade, and LB / RB change the weapon.
 
-To change the buttons, open **Options > Key Bindings / Button Layout** and go one page to the right (RB / R1, or click **Controller**). The controller has its own Look, ADS and Scope sensitivity: open **Options > Control Options** with the controller and the sliders there are the controller's. 50 is the game's normal speed, 100 about six times that.
+To change the buttons, open **Options > Key Bindings / Button Layout** and go one page to the right (RB / R1, or click **Controller**). At the bottom of that page you choose Hold or Toggle for the weapon ability and sprint (sprint starts as Toggle: click once to run, again to stop). The controller has its own Look, ADS and Scope sensitivity: open **Options > Control Options** with the controller and the sliders there are the controller's. 50 is the game's normal speed, 100 about six times that.
 
 To change how fast the mouse turns, open **Options > Control Options**. Look, ADS (aiming down sights) and Scope each have their own slider. The pause menu has the same options, also in online matches.
 

@@ -502,3 +502,6 @@ New Game resets them at all).
   (empty presses counted too). The widget +0x9C728 does not tell. Detonate / Switch to axe are off the controller page only (user), the keyboard keeps both.
 - Weapon wheel: "L3 Click for Grey Tech" / "Tab Grey Tech" beside it (render.c wheel_hint), only while the wheel's cube (picture FC533C32) is drawn. nowheelhint.txt = off.
 - cube_finger: a smooth drag was tried and taken out again; the user wants one side per press.
+- Stick up / down at 70 % of sideways (hooks.c, the look object's +20 x step time taken back in part; vertlook.txt = percent). During sideways turns the game itself moves the pitch a little at times (+20 is 0 then).
+- Button Layout has its own Hold / Toggle for Weapon ability and Sprint (in_popt, padbinds.txt "fire2mode" / "sprintmode"; sprint starts as Toggle). A short click on the controller gave only ~0.5 s of sprint: Toggle now holds
+  the button until the next click, 0.4 s without the stick, or the game ending the sprint (log "[sprint]"); Hold = while held. Both end a running sprint with the crouch tap, as the keyboard does.

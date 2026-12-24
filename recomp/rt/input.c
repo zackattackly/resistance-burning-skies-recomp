@@ -53,15 +53,18 @@ void in_keyname(u32 c, char *o) {
 /* ---- the controller's buttons for the same actions (padbinds.txt, "name BITS"; the page's Controller side). Bits as XInput's, 400 / 800 = the triggers.
    The sticks are fixed: left moves, right looks. In menus the buttons are fixed too. A button may do several things that never happen together (as at the start). */
 const u16 in_pad_def[B_N] = { 0, 0, 0, 0, 0x800, 0x400, 0x80, 0x1000, 0x2000, 0x4000, 0x4000, 0x8000, 0x40, 0x200, 0x100, 2, 0x4000, 0x10, 0x20, 0, 0, 0, 0, 4, 8, 0, 0 };      /* no look over / lean on the controller (Dec 23, the user: aiming peeks by itself) */
+const u8 in_popt_def[OPT_N] = { 0, 1 }; u8 in_popt[OPT_N];      /* the controller's own Hold / Toggle (Dec 23): sprint starts as Toggle, a stick click is hard to hold */
 u16 in_pad[B_N]; volatile int in_dev; volatile u32 in_bind_gen;      /* in_dev: 1 = the controller was used last (texts, arrow); in_bind_gen: counts changes (kernel.c writes the texts again) */
 void in_pad_save(void) {
     char p[400], b[2000]; u32 n = 0, w; static const char hx[] = "0123456789ABCDEF"; scopy(p, g_root, 300); scopy(p + slen(p), "padbinds.txt", 40);
     for (u32 a = B_FIRE; a < B_N; a++) { scopy(b + n, in_bind_id[a], 30); n += slen(in_bind_id[a]); b[n++] = ' '; for (int k = 12; k >= 0; k -= 4) b[n++] = hx[in_pad[a] >> k & 15]; b[n++] = '\r'; b[n++] = '\n'; }
+    for (u32 a = 0; a < OPT_N; a++) { scopy(b + n, opt_id[a], 30); n += slen(opt_id[a]); b[n++] = ' '; b[n++] = in_popt[a] ? '1' : '0'; b[n++] = '\r'; b[n++] = '\n'; }
     HANDLE h = CreateFileA(p, 0x40000000u, 0, 0, 2, 0x80, 0); if (h != (HANDLE)-1) { WriteFile(h, b, n, &w, 0); CloseHandle(h); } in_bind_gen++; lg("controller buttons saved");
 }
 static void pad_load(void) {
-    memcpy(in_pad, in_pad_def, sizeof in_pad); char p[400], b[2000]; u32 l = 0; scopy(p, g_root, 300); scopy(p + slen(p), "padbinds.txt", 40); HANDLE h = CreateFileA(p, 0x80000000u, 3, 0, 3, 0, 0); if (h == (HANDLE)-1) return; ReadFile(h, b, 1999, &l, 0); CloseHandle(h); b[l] = 0;
+    memcpy(in_pad, in_pad_def, sizeof in_pad); memcpy(in_popt, in_popt_def, sizeof in_popt); char p[400], b[2000]; u32 l = 0; scopy(p, g_root, 300); scopy(p + slen(p), "padbinds.txt", 40); HANDLE h = CreateFileA(p, 0x80000000u, 3, 0, 3, 0, 0); if (h == (HANDLE)-1) return; ReadFile(h, b, 1999, &l, 0); CloseHandle(h); b[l] = 0;
     for (char *s = b; *s;) { char *w = s; while (*w > ' ') w++; for (u32 a = B_FIRE; a < B_N; a++) if (slen(in_bind_id[a]) == (u32)(w - s) && !memcmp(s, in_bind_id[a], (u32)(w - s))) { u32 v = 0; for (char *q = w + (*w == ' '); (*q >= '0' && *q <= '9') || (*q >= 'A' && *q <= 'F'); q++) v = v * 16 + (u32)(*q <= '9' ? *q - '0' : *q - 'A' + 10); in_pad[a] = (u16)v; }
+        for (u32 a = 0; a < OPT_N; a++) if (slen(opt_id[a]) == (u32)(w - s) && !memcmp(s, opt_id[a], (u32)(w - s)) && *w == ' ') in_popt[a] = w[1] == '1';
         while (*s && *s != '\n') s++; if (*s) s++; }
     in_pad[B_UP] = in_pad[B_LLEFT] = in_pad[B_LRIGHT] = in_pad[B_AXESW] = in_pad[B_DET] = 0;      /* older files still name them */
 }
@@ -180,8 +183,9 @@ int in_toggle(int which, int down, int play, int moving) {
    is let go; then left click (or the ability key again) lets go = fires, and that click does not fire the gun (in_f2_block). Other guns: as held. */
 volatile int in_f2_block;
 static int fire2_mode(int down, int play) {
-    static int latched, prev, mprev; static u64 up_at; if (!bind_loaded) in_bind_load(); int m = r_keys[1] != 0 || pbound(B_FIRE), click = m && !mprev; if (!m && mprev) up_at = now_us(); mprev = m; int gone = !m && now_us() - up_at > 150000;      /* a short click still counts as pressed for 50 ms */
-    if (!in_opt[OPT_FIRE2] || !play) { latched = 0; prev = down; if (gone) in_f2_block = 0; return in_opt[OPT_FIRE2] ? 0 : down; }
+    static int latched, prev, mprev, pad; static u64 up_at; if (down && !prev) pad = pbound(B_FIRE2) != 0; int opt = pad ? in_popt[OPT_FIRE2] : in_opt[OPT_FIRE2];      /* the device that pressed decides */
+    if (!bind_loaded) in_bind_load(); int m = r_keys[1] != 0 || pbound(B_FIRE), click = m && !mprev; if (!m && mprev) up_at = now_us(); mprev = m; int gone = !m && now_us() - up_at > 150000;      /* a short click still counts as pressed for 50 ms */
+    if (!opt || !play) { latched = 0; prev = down; if (gone) in_f2_block = 0; return opt ? 0 : down; }
     int press = down && !prev; prev = down; int in_aim_now(void);
     static int rel; if (!m) rel = 1;      /* the firing click was let go */
     if (!latched && in_f2_block && rel && m && !in_aim_now()) { in_f2_block = 0; lg("[fire2] new click after the game's aim ended: the gun fires"); }      /* a click during the aim's last moments fired another tag (user); one held on fires once the aim is over */
@@ -259,8 +263,12 @@ I(sceCtrlReadBufferPositive) {
     static const u16 bb[B_N] = { 0, 0, 0, 0, R, L, 0, CRO, CIR, SQU, SQU, 0 /* weapon: wpn_tri */, 0, 0, 0, 0, 0, STA, SEL, UP, LE, RI, DO, 0, 0, 0, 0 };      /* sprint (DO) below: hold or toggle */ int dr = in_drone_now();
     int dtk = det_key(play, alt); if (play) mkey_sync(); if (play) { for (u32 a = 0; a < B_N; a++) if (bb[a] && !(a == B_USE && dtk) && !(dr && (a == B_LLEFT || a == B_LRIGHT) && (bound(B_DRONEL, alt) || bound(B_DRONER, alt))) && bound(a, alt)) b |= bb[a]; }      /* a flying drone takes the steering keys from leaning */ else for (u32 i = 0; i < sizeof m / sizeof *m; i++) if ((m[i].k > 2 || !alt) && mkey(m[i].k)) b |= m[i].menu; for (u32 i = 0; i < sizeof q / sizeof *q; i++) if (!play && pb & q[i].p) b |= q[i].menu;      /* in play the controller goes through its bindings (bound) */
     { int mv = bound(B_FWD, 0) || bound(B_BACK, 0) || bound(B_LEFT, 0) || bound(B_RIGHT, 0) || d.x[0] * d.x[0] + d.x[1] * d.x[1] > 4000 * 4000;
-      u64 nw0(void); int sdown = play && kbound(B_SPRINT, alt); static int sprev, test = -1; if (test < 0) test = have("sprintstop.txt");
-      if (!bind_loaded) in_bind_load(); int hold = !in_opt[OPT_SPRINT]; static int nofix = -1; static u64 nft; if (nofix < 0 || now_us() - nft > 1000000) { nft = now_us(); int n = have("nosprintfix.txt"); if (n != nofix) lg("[sprintstop] %s (nosprintfix.txt, read every second)", n ? "OFF: the sprint key goes straight to the game" : "on"); nofix = n; } if (nofix) hold = 0, test = 0;      /* Hold: letting go during a sprint ends it with a short crouch tap (aim tap zoomed the view) (sprintstop.txt = try the 3 ways in turn) */
+      u64 nw0(void); int spad = play && pbound(B_SPRINT);
+      /* Controller, Toggle (Dec 23): a short click only gave half a second of sprint, the game wants the button held. So one click holds it until the next click, until the stick is let go for 0.4 s or the game has ended the sprint itself */
+      { static int lat, lp; static u64 at, still, slow; u64 n = now_us(); if (!play || !in_popt[OPT_SPRINT]) lat = 0; else if (spad && !lp) { lat ^= 1; at = n; still = slow = 0; lg("[sprint] controller toggle %s", lat ? "on" : "off"); } lp = spad;
+        if (lat) { if (mv) still = 0; else if (!still) still = n; else if (n - still > 400000) lat = 0; if (pl_speed() > 5.4f) slow = 0; else if (n - at > 1000000) { if (!slow) slow = n; else if (n - slow > 300000) lat = 0; } if (!lat) lg("[sprint] toggle ended by itself after %u ms", (u32)((n - at) / 1000)); } if (play && in_popt[OPT_SPRINT]) spad = lat; }
+      int sdown = (play && kbound(B_SPRINT, alt)) || spad; static int sprev, spd, test = -1; if (sdown && !sprev) spd = spad; if (test < 0) test = have("sprintstop.txt");
+      if (!bind_loaded) in_bind_load(); int hold = spd || !in_opt[OPT_SPRINT]; static int nofix = -1; static u64 nft; if (nofix < 0 || now_us() - nft > 1000000) { nft = now_us(); int n = have("nosprintfix.txt"); if (n != nofix) lg("[sprintstop] %s (nosprintfix.txt, read every second)", n ? "OFF: the sprint key goes straight to the game" : "on"); nofix = n; } if (nofix) hold = 0, test = 0;      /* Hold: letting go during a sprint ends it with a short crouch tap (aim tap zoomed the view) (sprintstop.txt = try the 3 ways in turn) */
       static u64 s_down_at, c_at; static int cprev, glitch; u64 nw = now_us(); int cdown = bound(B_CROUCH, alt); if (cdown && !cprev && glitch) { glitch = 0; lg("[sprintstop] crouch pressed: the crouch-sprint state is over, sprint stops work again"); } cprev = cdown; if (cdown) c_at = nw;
       if (sdown && !sprev) { s_down_at = nw; if (c_at && nw - c_at < 1500000 && !glitch) { glitch = 1; lg("[sprintstop] sprint after a crouch: no crouch taps until the next crouch press (they ended the user's no-collision state)"); } }      /* a tap (< 0.4 s), or a sprint begun within 1.5 s of a crouch (the user's crouch-sprint trick under low things), keeps the game's own sprint */
       int keep = nw - s_down_at < 400000 || glitch; if ((test || hold) && play && sprev && !sdown && keep) { static u32 nk; if (nk < 20) nk++, lg("[sprintstop] key let go: left to the game (%s)", nw - s_down_at < 400000 ? "a tap" : "sprint after a crouch"); }
@@ -269,7 +277,7 @@ I(sceCtrlReadBufferPositive) {
       static int swallow; if (!hold && !test && !nofix && play && sdown && !sprev) { float v = pl_speed(); if (v > 5.4f) { ss_method = 3; ss_frames = 2; ss_at = now_us(); ss_before = v; swallow = 1; lg("[sprintstop] toggle pressed at %.2f m/s: crouch tap", v); } }
       if (!sdown) swallow = 0;
       sprev = sdown;
-      if (sdown && !swallow) b |= DO; if (play && pbound(B_SPRINT)) b |= DO;      /* controller: one click runs the game's own sprint, letting go does not end it */ (void)mv;      /* the game's own sprint: one press runs it ~5 s */
+      if (sdown && !swallow) b |= DO; (void)mv;      /* the game's own sprint: one press runs it ~5 s */
       if (ss_frames > 0) { ss_frames--; if (ss_method == 2) b |= L; else if (ss_method == 3) b |= CIR; }
       if (ss_at && now_us() - ss_at > 300000) { static u32 nl; if (nl++ < 40) lg("[sprintstop] way %d (%s): speed %.2f -> %.2f after 0.3 s", ss_method, ss_method == 1 ? "stick let go" : ss_method == 2 ? "aim tap" : "crouch tap", ss_before, pl_speed()); ss_at = 0; } sprint_rec(play, (b & DO) != 0); sprint_find(play, (b & DO) != 0); }
     { static int was; int ax = play && bound(B_AXESW, alt); if (ax && !was) { in_axe_req = 1; lg("[axe] Switch to axe pressed"); } was = ax; }
