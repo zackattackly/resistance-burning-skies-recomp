@@ -12,7 +12,7 @@ typedef struct { HANDLE wnd; u32 msg; u64 wp; s64 lp; u32 time; s32 x, y; } MSG_
 typedef struct { u16 size, ver; u32 flags; u8 type, bits, x[14], depth, stencil, aux, layer, pad; u32 m[3]; } PFD_;
 WU(u16) RegisterClassA(const WNDCLASS_ *); WU(HANDLE) CreateWindowExA(u32, const char *, const char *, u32, s32, s32, s32, s32, HANDLE, HANDLE, HANDLE, void *); WU(s64) DefWindowProcA(HANDLE, u32, u64, s64);
 WU(int) PeekMessageA(MSG_ *, HANDLE, u32, u32, u32); WU(s64) DispatchMessageA(const MSG_ *); WU(int) ShowWindow(HANDLE, int); WU(HANDLE) FindWindowA(const char *, const char *); WU(int) SetForegroundWindow(HANDLE); WU(int) IsIconic(HANDLE); WU(HANDLE) GetDC(HANDLE); WU(int) GetClientRect(HANDLE, s32 *); WU(int) AdjustWindowRect(s32 *, u32, int);
-WU(HANDLE) LoadCursorA(HANDLE, const char *); WU(HANDLE) LoadIconA(HANDLE, const char *); WU(int) SetProcessDPIAware(void); WU(int) GetSystemMetrics(int); WU(int) RegisterRawInputDevices(const void *, u32, u32); WU(u32) GetRawInputData(void *, u32, void *, u32 *, u32); WU(int) ClipCursor(const s32 *); WU(HANDLE) SetCursor(HANDLE); WU(HANDLE) GetForegroundWindow(void); WU(int) ClientToScreen(HANDLE, s32 *); WU(int) SetCursorPos(int, int);
+WG(int) GetDeviceCaps(HANDLE, int); WU(HANDLE) LoadCursorA(HANDLE, const char *); WU(HANDLE) LoadIconA(HANDLE, const char *); WU(int) SetProcessDPIAware(void); WU(int) GetSystemMetrics(int); WU(int) RegisterRawInputDevices(const void *, u32, u32); WU(u32) GetRawInputData(void *, u32, void *, u32 *, u32); WU(int) ClipCursor(const s32 *); WU(HANDLE) SetCursor(HANDLE); WU(HANDLE) GetForegroundWindow(void); WU(int) ClientToScreen(HANDLE, s32 *); WU(int) SetCursorPos(int, int);
 WG(int) ChoosePixelFormat(HANDLE, const PFD_ *); WG(int) SetPixelFormat(HANDLE, int, const PFD_ *); WG(int) SwapBuffers(HANDLE);
 WO(HANDLE) wglCreateContext(HANDLE); WO(int) wglMakeCurrent(HANDLE, HANDLE); WO(void *) wglGetProcAddress(const char *);
 WO(const char *) glGetString(u32); WO(u32) glGetError(void); WO(u8) glIsEnabled(u32); WO(void) glEnable(u32); WO(void) glDisable(u32); WO(void) glDepthFunc(u32); WO(void) glDepthMask(u8); WO(void) glColorMask(u8, u8, u8, u8); WO(void) glCullFace(u32); WO(void) glFrontFace(u32);
@@ -40,7 +40,7 @@ GLF(X)
 
 static char *path(char *b, const char *name) { scopy(b, g_root, 300); scopy(b + slen(b), name, 90); return b; }
 static int exists(const char *name) { char b[400]; return GetFileAttributesA(path(b, name)) != 0xFFFFFFFF; }
-static u32 number(const char *name) { char b[400], t[16] = { 0 }; u32 n = 0, v = 0; HANDLE f = CreateFileA(path(b, name), 0x80000000u, 3, 0, 3, 0, 0); if (f == (HANDLE)-1) return 0; ReadFile(f, t, 15, &n, 0); CloseHandle(f); for (char *q = t; *q >= '0' && *q <= '9'; q++) v = v * 10 + *q - '0'; return v; }
+u32 number(const char *name) { char b[400], t[16] = { 0 }; u32 n = 0, v = 0; HANDLE f = CreateFileA(path(b, name), 0x80000000u, 3, 0, 3, 0, 0); if (f == (HANDLE)-1) return 0; ReadFile(f, t, 15, &n, 0); CloseHandle(f); for (char *q = t; *q >= '0' && *q <= '9'; q++) v = v * 10 + *q - '0'; return v; }
 
 /* ---- shaders */
 typedef struct { u32 hash, flags, umax, smp, cube, nattr, pos, len, attr[16]; } SHREC;
@@ -999,7 +999,9 @@ static void show(CMD *d) {
     if (!tag_page(W, H)) binds_draw(W, H), upd_draw(W, H), wheel_hint(H); perf_draw(W, H, sw, sh2); perf_frame_end();
     static int wsh = -1; if (wsh < 0) wsh = exists("winshot.txt");      /* test aid: win_N.bmp = the whole window, with or without the panel */
     if ((perf_on > 0 || wsh) && every && frame % every == 0) { static u8 *q; if (!q) q = VirtualAlloc(0, 4096 * 2400 * 4, 0x3000, 4); glBindFramebuffer(0x8CA8, 0); glReadPixels(0, 0, W, H, 0x80E1, 0x1401, q); for (s32 k = 3; k < W * H * 4; k += 4) q[k] = 255; for (s32 y = 0; y < H / 2; y++) for (s32 i = 0; i < W * 4; i++) { u8 c = q[y * W * 4 + i]; q[y * W * 4 + i] = q[(H - 1 - y) * W * 4 + i]; q[(H - 1 - y) * W * 4 + i] = c; } char n[90]; fmtname(n, "win_%05u.bmp", frame); bmp(n, q, W, H); }      /* test aid: with shots.txt and the panel on, the whole window too */
-    if (tmpf) glDeleteFramebuffers(1, &tmpf); SwapBuffers(dc); perf_frame_start();
+    if (tmpf) glDeleteFramebuffers(1, &tmpf);
+    { static int hz = -1; static u64 nx; if (hz < 0) hz = testing && exists("screenhz.txt") ? (int)number("screenhz.txt") : 0; if (hz && g_swapint) g_swapint(0); if (!hz) SwapBuffers(dc); else { static u64 sw_t, sw_l; static u32 sw_n; u64 s0 = now_us(); SwapBuffers(dc); s0 = now_us() - s0; sw_t += s0; sw_n++; if (now_us() - sw_l > 5000000) { lg("[screenhz] swap itself: %u us on average, %u pictures", (u32)(sw_t / sw_n), sw_n); sw_l = now_us(); sw_t = 0; sw_n = 0; } u64 t = now_us(); if (nx < t) nx = t + 1000000u / hz - (t - nx) % (1000000u / hz); while (now_us() < nx) Sleep(0); nx += 1000000u / hz; } }      /* test aid: screenhz.txt N = as on a screen of N Hz: swap without waiting, then wait here */
+    perf_frame_start();
     { static u64 lt, t0; static u32 h[5], nl; u64 t = now_us(); if (lt) { u64 d = t - lt; h[d < 12000 ? 0 : d < 15000 ? 1 : d < 19000 ? 2 : d < 30000 ? 3 : 4]++; } lt = t;      /* (Dec 20) the shake: time between pictures put on the screen */
       if (!t0) t0 = t; if (t - t0 > 5000000) { if (nl < 300) { nl++; lg("[present] last 5 s (mouse %s): gaps under 12 ms %u, 12-15 %u, 15-19 %u, 19-30 %u, over 30 %u", r_caught ? "captured" : "free", h[0], h[1], h[2], h[3], h[4]); } t0 = t; memset(h, 0, sizeof h); } }
     /* room in the mapped buffer: everything up to the last finished frame */
@@ -1031,7 +1033,7 @@ static int start_gl(void) {
 #define X(r, n, a) if (!(n = (void *)wglGetProcAddress(#n))) { lg("OpenGL function missing: " #n); return 0; }
     GLF(X)
 #undef X
-    g_swapint = wglGetProcAddress("wglSwapIntervalEXT"); gs_load(); if (g_swapint) g_swapint(gs_v[GS_VSYNC] ? 1 : 0); lg("OpenGL %s on %s", glGetString(0x1F02), glGetString(0x1F01));
+    g_swapint = wglGetProcAddress("wglSwapIntervalEXT"); gs_load(); if (g_swapint) g_swapint(gs_v[GS_VSYNC] ? 1 : 0); lg("OpenGL %s on %s, screen %d Hz", glGetString(0x1F02), glGetString(0x1F01), GetDeviceCaps(dc, 116));
     if (dbg) { glEnable(0x92E0); glEnable(0x8242); glDebugMessageCallback(glsay, 0); glDebugMessageControl(0x1100, 0x1100, 0x826B, 0, 0, 0); }
     glClipControl(0x8CA2, 0x935E); glPixelStorei(0x0CF5, 1); glPixelStorei(0x0D05, 1); glEnable(0x884F);
     glGenBuffers(1, &ringb); glBindBuffer(0x8892, ringb); glBufferStorage(0x8892, RINGB, 0, 0x2 | 0x40 | 0x80); ringp = glMapBufferRange(0x8892, 0, RINGB, 0x2 | 0x40 | 0x80); if (!ringp) { lg("no mapped buffer"); return 0; }

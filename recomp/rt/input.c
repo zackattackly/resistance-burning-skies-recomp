@@ -10,9 +10,9 @@ extern volatile int in_mpmenu; int in_playing(void) { return !in_mpmenu && in_lo
 typedef struct { u32 f, x, y, kind; } STEP; static STEP st[500]; static int nst = -1;
 static STEP *script(u32 kind, u32 from) {                     /* the next step of this kind that is active now */
     if (nst < 0) { nst = 0; char p[400]; static char b[12000]; u32 l = 0; scopy(p, g_root, 300); scopy(p + slen(p), "clicks.txt", 40); HANDLE h = CreateFileA(p, 0x80000000u, 3, 0, 3, 0, 0); if (h != (HANDLE)-1) { ReadFile(h, b, 11999, &l, 0); CloseHandle(h); }
-        u32 v[3] = { 0 }, k = 0, dig = 0, kk = 't'; for (char *q = b; l; q++) { if (*q >= '0' && *q <= '9') { v[k] = v[k] * 10 + *q - '0'; dig = 1; } else { if (dig) { dig = 0; if (k < 2) k++; } if (*q == 'k' || *q == 'm' || *q == 'h' || *q == 'w' || *q == 'b' || *q == 'c' || *q == 'l' || *q == 'r') kk = *q; if (*q == '\n' || !*q) { if (v[0] && nst < 500) st[nst++] = (STEP){ v[0], v[1], v[2], kk }; v[0] = v[1] = v[2] = k = 0; kk = 't'; } if (!*q) break; } } }
+        u32 v[3] = { 0 }, k = 0, dig = 0, kk = 't'; for (char *q = b; l; q++) { if (*q >= '0' && *q <= '9') { v[k] = v[k] * 10 + *q - '0'; dig = 1; } else { if (dig) { dig = 0; if (k < 2) k++; } if (*q == 'k' || *q == 'm' || *q == 'h' || *q == 'w' || *q == 'b' || *q == 'c' || *q == 'l' || *q == 'r' || *q == 'p') kk = *q; if (*q == '\n' || !*q) { if (v[0] && nst < 500) st[nst++] = (STEP){ v[0], v[1], v[2], kk }; v[0] = v[1] = v[2] = k = 0; kk = 't'; } if (!*q) break; } } }
     extern volatile u32 g_halves; u32 gf = g_halves / 2;      /* the script counts in 30ths of a second */
-    for (int i = from; i < nst; i++) if (st[i].kind == kind && gf >= st[i].f && gf < st[i].f + (kind == 'h' || kind == 'c' || kind == 'l' || kind == 'r' ? 60 : 5)) return &st[i]; return 0;
+    for (int i = from; i < nst; i++) if (st[i].kind == kind && gf >= st[i].f && gf < st[i].f + (kind == 'h' || kind == 'c' || kind == 'l' || kind == 'r' || kind == 'p' ? 60 : 5)) return &st[i]; return 0;
 }
 /* ---- key bindings (F1 in the game window opens the panel, render.c binds_*): two keys or mouse buttons for each action, kept in keybinds.txt
    as lines "name code code" (Windows key codes in hex; 1 2 4 5 6 = left, right, middle, 4th, 5th mouse button; 0E = the mouse wheel either way).
@@ -82,13 +82,16 @@ void in_padglyph(u32 m, u16 *o) {      /* the same for the game's own texts: its
 static int pbound(u32 a);
 /* The mouse wheel: one scroll = a tap of the wheel's binding (Switch weapon): the game's own swap between the gun in the hands and the one before it; the others come from the weapon
    wheel (the key held), as on the Vita (Dec 23, the user: "put weapon swapping back to original"). However many notches one scroll has it is one tap; the next after 0.3 s without
-   turning. wheelallguns.txt = Dec 21's way: up / down goes through every gun owned (hooks.c next_gun). */
-static u64 wh_pend, wh_bind, wh_axe, wh_quiet; static u32 wh_seen; extern volatile int in_axe_req;
+   turning. wheelallguns.txt = that way.
+   Later that day (the user: "make the scrollwheel work"): in a mission up = the previous gun, down = the next one again (hooks.c next_gun; Dec 19's wish); the key's tap stays the swap. Online as before. */
+static u64 wh_pend, wh_bind, wh_axe, wh_quiet; static u32 wh_seen; extern volatile int in_axe_req; extern volatile int in_mp;
+static int wh_step;      /* notches while the weapon wheel is open: + clockwise */
 static int wm_pend;      /* wheel notches waiting to step a menu: + down, - up */
-static void wheel_poll(void) { { static int t = -1, last; extern volatile u32 g_halves; if (t < 0) t = have("wheelat.txt") && have("timelimit.txt"); if (t) { STEP *s = script('w', 0); if (s && !last) { if (have("wheelallguns.txt")) in_axe_req = (int)s->x; else wh_bind = now_us() + 60000; } last = s != 0; } }      /* test aid: "frame w 2" = one notch down */
+static void wheel_poll(void) { { static int t = -1, last; extern volatile u32 g_halves; if (t < 0) t = have("wheelat.txt") && have("timelimit.txt"); if (t) { STEP *s = script('w', 0); if (s && !last) { r_wheel_n++; if (s->x == 3) r_wheel_up++; } last = s != 0; } }      /* test aid: "frame w 2" = one notch down, 3 = up; "frame p X Y" = the arrow's place, held 60 frames */
     u64 now = now_us(); u32 n = r_wheel_n, u = r_wheel_up, k = n - wh_seen; static u32 seen_up; u32 ku = u - seen_up; wh_seen = n; seen_up = u; if (!k) return;
+    { extern volatile u64 in_wheel_at; if (in_wheel_at && now - in_wheel_at < 150000) { wh_step += (int)(k - ku) - (int)ku; return; } }      /* the weapon wheel is open: one slot a notch (slot_mouse) */
     if (!in_playing()) { wm_pend += (int)(k - ku) - (int)ku; if (wm_pend > 8) wm_pend = 8; if (wm_pend < -8) wm_pend = -8; return; }      /* menus: the notches drag the page (wheel_finger) */
-    static int all = -1; if (all < 0) all = have("wheelallguns.txt"); if (now > wh_quiet) { if (all) in_axe_req = ku ? 3 : 2; else wh_bind = now + 60000; } wh_quiet = now + 300000;
+    static int all = -1; if (all < 0) all = have("wheelallguns.txt"); if (now > wh_quiet) { if (!all && !in_mp && (in_bind[B_WEAPON][0] == 0x0E || in_bind[B_WEAPON][1] == 0x0E)) in_axe_req = ku ? 3 : 2; else wh_bind = now + 60000; } wh_quiet = now + 300000;
 }
 static int wheel_bind(void) { return now_us() < wh_bind; }
 static int wheel_axe(void) { return now_us() < wh_axe; }
@@ -106,8 +109,9 @@ int in_pressed(u32 k) {                                       /* a short press l
 #define key in_pressed
 
 /* ---- mouse look: the movement since the last call, in counts */
+volatile int nb_turn;      /* test aid nearby.txt: keeps looking at the other player */
 void in_mouse(float *x, float *y) {      /* fps60.txt: each step turns by the mean of this and the last step's movement (a 125 Hz mouse gives 2, 3, 2, 3 reports per 60 Hz step); the sum stays exact. mouseraw.txt = off */
-    s32 a = __atomic_exchange_n(&r_move[0], 0, 5), b = __atomic_exchange_n(&r_move[1], 0, 5); STEP *s = script('m', 0); if (s) { a += (s32)s->x - 1000; b += (s32)s->y - 1000; }
+    s32 a = __atomic_exchange_n(&r_move[0], 0, 5), b = __atomic_exchange_n(&r_move[1], 0, 5); a += nb_turn; STEP *s = script('m', 0); if (s) { a += (s32)s->x - 1000; b += (s32)s->y - 1000; }
     { static u32 n, nz, flips, sum, nl; static s32 la, lb; static u64 t0; n++; if (a || b) { nz++; sum += (u32)(a < 0 ? -a : a) + (u32)(b < 0 ? -b : b); } if ((a > 0 && la < 0) || (a < 0 && la > 0) || (b > 0 && lb < 0) || (b < 0 && lb > 0)) flips++; if (a || b) la = a, lb = b;      /* (Dec 20) the shake stops while the mouse is not captured: what the mouse sends per step */
       if (!t0) t0 = now_us(); if (now_us() - t0 > 5000000) { if (nz && nl < 200) { nl++; lg("[mouse] last 5 s: %u steps, %u with movement, %u counts in all, %u direction flips", n, nz, sum, flips); } t0 = now_us(); n = nz = flips = sum = 0; } }
     static int sm = -1; static u64 smt; if (sm < 0 || now_us() - smt > 1000000) { smt = now_us(); sm = have("fps60.txt") && !have("mouseraw.txt"); } if (!sm) { *x = (float)a; *y = (float)b; return; }
@@ -298,7 +302,7 @@ I(sceCtrlReadBufferPositive) {
       else if (held) { if (pb & 0x2000 || key(0x08)) b &= ~CIR; else held = 0; } }      /* the binding panel: nothing reaches the game, START once to pause it */
     /* The arrow stays hidden from the first moment of play until START (pause) or the level's HUD goes away: ladders, scenes and the like take
        the mouse from the game without being menus (the user). render.c catch reads in_cursor_off. */
-    { extern volatile int in_cursor_off; extern volatile u64 in_main_at;      /* Dec 22: when the main menu was last loaded: quitting lets the game play on for a moment, which hid the arrow for good */ u32 in_hud_now(void); static u32 pb; static u64 st; u32 h = in_hud_now(); u64 now = now_us(); if (((b & STA) && !(pb & STA)) || ((b & SEL) && !(pb & SEL)) || !h || in_binds_open || kbound(B_WEAPON, alt) || (in_main_at && now - in_main_at < 2000000)) in_cursor_off = 0, st = now;      /* the weapon wheel (key held) shows the arrow */ else if (play && now - st > 600000) in_cursor_off = 1; pb = b; }      /* after START the game still reads look for up to 0.2 s: no re-arming for 0.6 s */
+    { extern volatile int in_cursor_off; extern volatile u64 in_main_at;      /* Dec 22: when the main menu was last loaded: quitting lets the game play on for a moment, which hid the arrow for good */ u32 in_hud_now(void); static u32 pb; static u64 st; u32 h = in_hud_now(); u64 now = now_us(); if (((b & STA) && !(pb & STA)) || ((b & SEL) && !(pb & SEL)) || !h || in_binds_open || kbound(B_WEAPON, alt) || (in_mp && !play) /* dead online: its buttons can be clicked */ || (in_main_at && now - in_main_at < 2000000)) in_cursor_off = 0, st = now;      /* the weapon wheel (key held) shows the arrow */ else if (play && now - st > 600000) in_cursor_off = 1; pb = b; }      /* after START the game still reads look for up to 0.2 s: no re-arming for 0.6 s */
     st_u32(p + 8, b); st_u8(p + 12, stick(bound(B_LEFT, 0), bound(B_RIGHT, 0), d.x[0])); st_u8(p + 13, stick(bound(B_FWD, 0), bound(B_BACK, 0), -d.x[1])); if (ss_frames > 0 && ss_method == 1) { st_u8(p + 12, 128); st_u8(p + 13, 128); } st_u8(p + 14, stick(key('J'), key('L'), d.x[2])); st_u8(p + 15, stick(key('I'), key('K'), -d.x[3])); RET(1);
 }
 /* ---- the touch screen: the mouse in menus, and keys that do the whole gesture where the game only offers touch.
@@ -393,6 +397,20 @@ static FINGER cube_finger(void) {
 }
 /* The weapon wheel only knows touch as well: with the controller's Switch weapon button held, either stick touches the slot it points at (8 slots, 20 and 60 degrees from straight up and
    down, 410 px from the middle; two of the sides have a gap). The choice stays when the stick is let go; the gun comes when the button is let go, as with a finger. */
+/* By keyboard and mouse (Dec 23, the user: "the weapon wheel isnt working for mouse and keyboard like it should"): with the key held the arrow starts in the middle; the slot it is moved
+   toward is taken, without a click; a scroll steps round from the gun in the hands. Clicks still work, on the cube too. */
+static FINGER slot_mouse(int play) {
+    static const s16 sl[8][2] = { { -140, -385 }, { 140, -385 }, { -358, -205 }, { 358, -205 }, { -358, 205 }, { 358, 205 }, { -140, 385 }, { 140, 385 } }; static const u8 ring[8] = { 0, 1, 3, 5, 7, 6, 4, 2 }, of[9] = { 7, 7, 0, 2, 6, 1, 3, 5, 4 }, gun[8] = { 2, 5, 3, 6, 8, 7, 4, 0 };      /* the slots clockwise; each gun's slot, each slot's gun (scrolling passes over guns the player does not have) */
+    FINGER r = { 0 }; static int in, cur = -1; static s32 ox, oy; static u64 t0; u64 now = now_us(); extern volatile u64 r_cube_at; extern volatile s32 in_weapon;
+    STEP *s = script('p', 0); s32 mx = s ? (s32)s->x : r_mouse[0], my = s ? (s32)s->y : r_mouse[1]; int open = in_wheel_at && now - in_wheel_at < 100000;
+    if (!open || play || in_dev || !kbound(B_WEAPON, 0) /* the finger goes with the key, or the choice is lost */ || in_binds_open || r_mouse[2] || (r_cube_at && now - r_cube_at < 300000)) { if (!open) in = 0, wh_step = 0; cur = -1; return r; }
+    if (!in) in = 1, ox = mx, oy = my, wh_step = 0; int b = cur; s32 dx = mx - ox, dy = my - oy;
+    if (wh_step) { int q = 0; if (b < 0) b = of[in_weapon >= 0 && in_weapon < 9 ? in_weapon : 0]; while (ring[q] != b) q++; int d = wh_step > 0 ? 1 : -1, k = wh_step * d; extern volatile u32 in_owned; for (; k > 0; k--) for (int j = 0; j < 8; j++) { q = (q + d) & 7; if (in_owned >> gun[ring[q]] & 1) break; } b = ring[q]; wh_step = 0; ox = mx; oy = my; }
+    else if (dx * dx + dy * dy > 12 * 12) { s32 x = mx - 960, y = my - 544; ox = oy = -9999;      /* until it moves, the place is the last menu's, or a scroll chose */
+        if (x * x + y * y < 130 * 130) { cur = -1; return r; } float best = -1e9f; for (int i = 0; i < 8; i++) { float q = (float)x * sl[i][0] + (float)y * sl[i][1]; if (q > best) best = q, b = i; } }
+    if (b < 0) return r; if (b != cur) { cur = b; t0 = now; static u32 n; if (n++ < 60) lg("[slot] wheel slot %d (mouse)", b); }
+    if (now - t0 < 50000) return r; r.on = 1; r.x = 960 + sl[b][0]; r.y = 544 + sl[b][1]; return r;
+}
 static FINGER slot_finger(int play) {
     static const s16 sl[8][2] = { { -140, -385 }, { 140, -385 }, { -358, -205 }, { 358, -205 }, { -358, 205 }, { 358, 205 }, { -140, 385 }, { 140, 385 } }; FINGER r = { 0 }; u64 now = now_us(); static u64 t0, tp; static int cur = -1; if (play) tp = now;
     int held = pbound(B_WEAPON); static int in; if (!held) in = 0; else if (play) in = 1; if (!held || play || !in || in_binds_open) { cur = -1; t0 = 0; return r; }
@@ -413,7 +431,7 @@ I(sceTouchRead) {
       if (t[3].on && !r_frag_t0) { r_frag_t0 = now; gone = 0; } else if (!t[3].on && r_frag_t0) { lg("[frag] held %u ms", (u32)((now - r_frag_t0) / 1000)); r_frag_t0 = 0; }
       if (r_frag_t0 && !gone && now - r_frag_t0 > 600000 && now - r_ring_drawn > 300000) { gone = 1; lg("[frag] ring no longer drawn %u ms after the press, grenade still held", (u32)((r_ring_drawn - r_frag_t0) / 1000)); } } t[5] = prompt_finger(bound(B_TOUCH, alt), &t[6]); if (play && now_us() >= det_from && now_us() < det_tap && (now_us() - det_from) / 100000 % 2 == 0) t[5] = (FINGER){ 1, 1460, 980 };
     { extern volatile u64 r_menu_at; if (!play && !r_menu_at && !in_binds_open && !t[0].on && ((in_pad_now() & 0x1010) || key(0x0D) || key(0x20))) t[0] = (FINGER){ 1, 954, 750 }; }      /* the Start screen only takes a touch: A / Menu, Enter or Space touch its button */
-    { FINGER q = slot_finger(play); if (q.on && !t[0].on) t[0] = q; }
+    { FINGER q = slot_finger(play); if (!q.on) q = slot_mouse(play); if (q.on && !t[0].on) t[0] = q; }
     { FINGER q = cube_finger(); if (q.on && !t[0].on) t[0] = q; }
     { FINGER wf = wheel_finger(play); if (!play && wf.on) t[3] = wf; }
     { extern volatile int r_ring_mode; static u64 at; static int last; int m = t[2].on || t[7].on ? 2 : t[3].on || t[4].on ? 1 : 0; u64 now = now_us();      /* the aiming ring: a second fire hides it, a grenade makes it small (render.c ring_fix); kept 0.6 s after letting go, while the ring fades */

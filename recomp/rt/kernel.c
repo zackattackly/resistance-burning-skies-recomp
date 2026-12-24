@@ -296,6 +296,12 @@ static void menu_patch(OBJ *o, u64 off, u32 buf, u32 n) {
    keytext.h renames "Key Bindings". nokeymenu.txt = the game's menu. */
 static const struct { const char *f; u32 at; u8 n; const char *was, *is; } kpatch[] = {
     /* The save messages (Error.gfx) and the online agreement (EULA.gfx) draw the cross / circle as a symbol of its own beside the text: none (), the key stands in the text (keytext.h SYS_OK ...) */
+    /* The online death screen (KillScreen.gfx setButtons, Dec 23): the same; its "Change Loadout" gets a text key of its own, as the pause menu shows the plain one */
+    { "killscreen.gfx", 0x6781, 3, "2cb903", "2c0102" },
+    { "killscreen.gfx", 0x67A5, 3, "2cbb03", "2c0102" },
+    { "killscreen.gfx", 0x67CD, 3, "2cbb03", "2c0102" },
+    { "killscreen.gfx", 0x67F1, 3, "2cb903", "2c0102" },
+    { "killscreen.gfx", 0x3FB1, 22, "55495f4c4142454c5f4348414e47454c4f41444f5554", "55495f4c4142454c5f4348414e47454c4f41444f5532" },
     { "error.gfx", 0x1B23, 2, "2c57", "2c01" },
     { "error.gfx", 0x1B30, 2, "2c59", "2c01" },
     { "error.gfx", 0x1B3B, 2, "2c59", "2c01" },
@@ -398,7 +404,7 @@ static u8 kp_hex(const char *s, u32 i) { u8 v = 0; for (int k = 0; k < 2; k++) {
 static void key_menu_patch(OBJ *o, u64 off, u32 buf, u32 n) {
     const char *s = o->path; u32 k = slen(s); static int off_sw = -1; if (off_sw < 0) { char q[400]; scopy(q, g_root, 300); scopy(q + slen(q), "nokeymenu.txt", 40); off_sw = GetFileAttributesA(q) != 0xFFFFFFFF; } if (off_sw) return;
     for (u32 i = 0; i < sizeof kpatch / sizeof *kpatch; i++) {
-        u32 l = slen(kpatch[i].f), ok = k >= l; for (u32 j = 0; ok && j < l; j++) { char c = s[k - l + j]; if (c >= 'A' && c <= 'Z') c += 32; if (c != kpatch[i].f[j]) ok = 0; } if (!ok) continue;
+        u32 l = slen(kpatch[i].f), ok = k >= l; for (u32 j = 0; ok && j < l; j++) { char c = s[k - l + j]; if (c >= 'A' && c <= 'Z') c += 32; if (c != kpatch[i].f[j]) ok = 0; } if (!ok || (!kt_on && kpatch[i].f[0] == 'k')) continue;
         u32 done = 0, bad = 0; for (u32 j = 0; j < kpatch[i].n; j++) { u64 a = kpatch[i].at + j; if (a < off || a >= off + n) continue; u32 g = buf + (u32)(a - off); u8 v = ld_u8(g);
             if (v == kp_hex(kpatch[i].was, j)) { st_u8(g, kp_hex(kpatch[i].is, j)); done++; } else if (v != kp_hex(kpatch[i].is, j)) bad++; }
         if (bad) lg("menu: %s at %x is not what was expected (%u bytes), left as is", kpatch[i].f, kpatch[i].at, bad); else if (done) lg("menu: %s at %x changed for the key binding menu", kpatch[i].f, kpatch[i].at);

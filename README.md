@@ -533,3 +533,14 @@ New Game resets them at all).
   Now the aim starts only within 1 s of the second fire being down (in_f2_at) and ends 3 s after it at the latest; with music at 0 the slow-down starts it. Kept colours near 0 are not put in. oldaimsnd.txt = as before.
 - Tested: a match with the music turned to 0 (world drawn), aiming with music on and off (no orange tint), menu sound recorded: Music 0 leaves only the background rumble, Sound 0 silences it, Dialogue's own test clicks go to 0.
   Not tested: dialogue in a mission with its slider down. Test aid: volramp.txt.
+
+## Death screen, weapon wheel, other players' footsteps (Dec 23, after v0.2.5)
+- Death screen (killscreen.gfx): with keyboard and mouse "Enter Respawn" / "Backspace Change Loadout" instead of the PlayStation buttons (kernel.c kpatch, keytext.h). Seen; Enter tried, Backspace and mouse clicks not.
+- Weapon wheel: pointing at a gun with the arrow picks it. The finger must be let go together with the wheel key (input.c, kbound), else only the first choice counted. Scroll wheel: up = previous gun, down = next, also in the open wheel.
+- Footsteps of other players: the game makes step sounds from markers in the own arms' running clip (SoundEvent kind 166, "Step_Walk" / "Step_Run"); the clips other players' bodies use have no markers at all, at 30 as at 60.
+  hooks.c steps_frame asks for the same event at the other player (sound manager vfunc +0xD4 = 8126815A) twice per round of his clip while he moves over 2 m/s; the game then picks foley_npc_steps for the ground he is on and
+  for the side (foley_chimera_steps for a Chimera), and makes it quieter with distance; over 5 m/s = "Step_Run" (volume 0.12 at 1 m, 0.08 at 7 m, 0 at 88 m). Each PC does this for itself; nothing is sent. nosteps.txt = off. Log "[steps] other player".
+- Running animation of other players: 49.8 clip frames a second at 60, 47.3 at 30 (4.3 m/s both): not slowed down by 60 fps.
+- The friend's shake at 60: NOT reproduced. Tried: a match at 60, an imitated 144 Hz screen (screenhz.txt; the game still makes an even 60 steps), a slow PC (slowpc.txt N = up to N us more per step; 42-50 pictures a second, steps of 16 and
+  33 ms, height steady within 2 mm). Needs his resistance.log (the start-up line now names the screen's Hz). settlelog.txt = the steps written every 3.5 s.
+- Test aids: foleylog.txt, nearby.txt (puts the player beside the other one at 97 s).
