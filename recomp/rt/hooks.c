@@ -49,8 +49,8 @@ HOOK(8102E67E) { static u32 last; if (c->v.f[0] < 0.3f) return; if (last != c->r
 static void sens_look(CPU *c) {
     sens_back(); int m = sens_mode(); { static int was = -1, n; if (m != was && n < 60) n++, lg("[sens] %s", m == 2 ? "scope" : m ? "aiming" : "look"); was = m; } psens_load(); CPU k = *c; guest_call(c, 0x8115E0A1); c->r[1] = 0; guest_call(c, 0x8115E125); u32 pr = c->r[0]; *c = k; if (!gmem_ok(pr, 0x340)) return;
     u32 w = ld_u32(pr + 0x330); float f; memcpy(&f, &w, 4); float v = (float)in_psens[m], e = v <= 50 ? v * 0.01f : 0.5f + (v - 50) * 0.07f;      /* Dec 23, the user: more at the top, twice; 50 = the game's middle as before, 100 = 4 (the game's own slider ends at 1) */
-    /* Look Acceleration (profile +324 bit 8, on from the start; its row went from Control Options on Dec 22): the turn took a second to reach its speed. Off for the look step. lookaccel.txt = on */
-    { static int keep = -1; if (keep < 0) keep = have("lookaccel.txt"); u32 a = ld_u32(pr + 0x324); if (!keep && a & 8) accel_at = pr + 0x324, accel_was = a, st_u32(accel_at, a & ~8u); }
+    /* Look Acceleration (profile +324 bit 8, on from the start; its row went from Control Options on Dec 22): the turn took a second to reach its speed. Off for the look step, or on: the switch on Button Layout (Dec 23) */
+    { u32 a = ld_u32(pr + 0x324), w = in_popt[POPT_ACCEL] ? a | 8u : a & ~8u; if (w != a) accel_at = pr + 0x324, accel_was = a, st_u32(accel_at, w); }
     if (e != f) { sens_at = pr + 0x330; sens_was = w; memcpy(&w, &e, 4); st_u32(sens_at, w); }
 }
 static void sens_show(CPU *c, u32 mv, const char *path, int all) {      /* all: Look too (the game fills that one itself when the menu is loaded) */
@@ -225,6 +225,13 @@ static void fall_log(void) {
    and air drag are per second and fine). At 30 a sprint off a 4.8 m ledge peaked near 10 m/s, at 60 near 14.5 m/s (falllog.txt). At the first physics job
    of each step, while the player falls (vertical speed below -0.5 and growing downward), a rise of the sideways speed the last step made counts 30 % (half left 12.3 m/s against 30's ~10). The speed is
    the physics body's: [player +1F0] +1B0 (x, y, z; +6F0 is only a copy). fps60fall.txt = the game's. Log "[airfix]". */
+volatile u64 in_halt;      /* input.c: forward let go in a sprint and nothing else pushed */
+static void halt_step(void) {
+    u64 t = in_halt; if (!t) return; if (now_us() - t > 150000) { in_halt = 0; return; }
+    u32 pl = ld_u32(0x81F365E8 + 0x3C + 0x88 * ld_u32(0x81F365E8 + 0x48C) + 8); if (!pl || !gmem_ok(pl, 0x900)) return;
+    u32 b = ld_u32(pl + 0x1F0); if (!b || !gmem_ok(b + 0x1B0, 12)) return; float z = flt(b + 0x1B8); if (z < -1.5f || z > 1.5f) return;      /* in the air the leap goes on */
+    put(b + 0x1B0, 0); put(b + 0x1B4, 0); put(pl + 0x6F0, 0); put(pl + 0x6F4, 0);
+}
 static void air_fix(void) {
     static int on = -1; static u64 ont; if (on < 0 || now_us() - ont > 1000000) { ont = now_us(); on = have("fps60.txt") && !have("fps60fall.txt"); } if (!on) return;      /* read every second: the graphics tab can switch it */
     u32 pl = ld_u32(0x81F365E8 + 0x3C + 0x88 * ld_u32(0x81F365E8 + 0x48C) + 8); if (!pl || !gmem_ok(pl, 0x900)) return;
@@ -258,7 +265,7 @@ volatile s32 in_weapon = -1;      /* the gun in the hands (0 Auger, 1 Axe, 2 Bul
 static void weapon_note(CPU *c) { u32 obj = ld_u32(0x8185D760), pl = ld_u32(0x81F365E8 + 0x3C + 0x88 * ld_u32(0x81F365E8 + 0x48C) + 8); in_weapon = obj && pl ? (s32)gcall(c, 0x810A8276, obj, pl, 0, 0) : -1;
     s32 two = obj && pl ? (s32)gcall(c, 0x810A8276, obj, pl, 1, 0) : -1, w = in_weapon; if (w >= 0 && w != 1 && w != gun_now) gun_was = gun_now, gun_now = w;      /* the game's two weapon slots: a tap of the swap button exchanges them */
     in_swap_own = w < 0 ? in_swap_own : w == 1 ? gun_now >= 0 && two != gun_now : two == 1 || two < 0; { static s32 l0 = -9, l1 = -9; static u32 n; if ((w != l0 || two != l1) && n++ < 300) lg("[slots] %d and %d, last guns %d, %d%s", w, two, gun_now, gun_was, in_swap_own ? ": a tap takes the last gun" : ""); l0 = w; l1 = two; } }
-HOOK(8114AFD0) { weapon_note(c); st_report(); watch_fall(); fall_log(); air_fix(); settle(); }
+HOOK(8114AFD0) { weapon_note(c); st_report(); watch_fall(); fall_log(); halt_step(); air_fix(); settle(); }
 /* The sound duck while a second fire aims: the game turns an FMOD event category down (volume 0.5) and lower (-5 semitones) through
    EventCategory::setVolume (815A35E4, s0 = volume) and ::setPitch (815A3648, s0 = pitch, r1 = units). While the aim's slow-down is on
    (hooks no_slowmo saw it within 0.3 s), a lower volume is kept at 1 and a lower pitch at none. keepduck.txt = the game's sound. */

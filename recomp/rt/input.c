@@ -53,18 +53,18 @@ void in_keyname(u32 c, char *o) {
 /* ---- the controller's buttons for the same actions (padbinds.txt, "name BITS"; the page's Controller side). Bits as XInput's, 400 / 800 = the triggers.
    The sticks are fixed: left moves, right looks. In menus the buttons are fixed too. A button may do several things that never happen together (as at the start). */
 const u16 in_pad_def[B_N] = { 0, 0, 0, 0, 0x800, 0x400, 0x80, 0x1000, 0x2000, 0x4000, 0x4000, 0x8000, 0x40, 0x200, 0x100, 2, 0x4000, 0x10, 0x20, 0, 0, 0, 0, 4, 8, 0, 0 };      /* no look over / lean on the controller (Dec 23, the user: aiming peeks by itself) */
-const u8 in_popt_def[OPT_N] = { 0, 1 }; u8 in_popt[OPT_N];      /* the controller's own Hold / Toggle (Dec 23): sprint starts as Toggle, a stick click is hard to hold */
+const u8 in_popt_def[POPT_N] = { 0, 1, 0 }; u8 in_popt[POPT_N]; static const char *const popt_id[POPT_N] = { "fire2mode", "sprintmode", "lookaccel" };      /* the controller's own Hold / Toggle (Dec 23): sprint starts as Toggle, a stick click is hard to hold */
 u16 in_pad[B_N]; volatile int in_dev; volatile u32 in_bind_gen;      /* in_dev: 1 = the controller was used last (texts, arrow); in_bind_gen: counts changes (kernel.c writes the texts again) */
 void in_pad_save(void) {
     char p[400], b[2000]; u32 n = 0, w; static const char hx[] = "0123456789ABCDEF"; scopy(p, g_root, 300); scopy(p + slen(p), "padbinds.txt", 40);
     for (u32 a = B_FIRE; a < B_N; a++) { scopy(b + n, in_bind_id[a], 30); n += slen(in_bind_id[a]); b[n++] = ' '; for (int k = 12; k >= 0; k -= 4) b[n++] = hx[in_pad[a] >> k & 15]; b[n++] = '\r'; b[n++] = '\n'; }
-    for (u32 a = 0; a < OPT_N; a++) { scopy(b + n, opt_id[a], 30); n += slen(opt_id[a]); b[n++] = ' '; b[n++] = in_popt[a] ? '1' : '0'; b[n++] = '\r'; b[n++] = '\n'; }
+    for (u32 a = 0; a < POPT_N; a++) { scopy(b + n, popt_id[a], 30); n += slen(popt_id[a]); b[n++] = ' '; b[n++] = in_popt[a] ? '1' : '0'; b[n++] = '\r'; b[n++] = '\n'; }
     HANDLE h = CreateFileA(p, 0x40000000u, 0, 0, 2, 0x80, 0); if (h != (HANDLE)-1) { WriteFile(h, b, n, &w, 0); CloseHandle(h); } in_bind_gen++; lg("controller buttons saved");
 }
 static void pad_load(void) {
     memcpy(in_pad, in_pad_def, sizeof in_pad); memcpy(in_popt, in_popt_def, sizeof in_popt); char p[400], b[2000]; u32 l = 0; scopy(p, g_root, 300); scopy(p + slen(p), "padbinds.txt", 40); HANDLE h = CreateFileA(p, 0x80000000u, 3, 0, 3, 0, 0); if (h == (HANDLE)-1) return; ReadFile(h, b, 1999, &l, 0); CloseHandle(h); b[l] = 0;
     for (char *s = b; *s;) { char *w = s; while (*w > ' ') w++; for (u32 a = B_FIRE; a < B_N; a++) if (slen(in_bind_id[a]) == (u32)(w - s) && !memcmp(s, in_bind_id[a], (u32)(w - s))) { u32 v = 0; for (char *q = w + (*w == ' '); (*q >= '0' && *q <= '9') || (*q >= 'A' && *q <= 'F'); q++) v = v * 16 + (u32)(*q <= '9' ? *q - '0' : *q - 'A' + 10); in_pad[a] = (u16)v; }
-        for (u32 a = 0; a < OPT_N; a++) if (slen(opt_id[a]) == (u32)(w - s) && !memcmp(s, opt_id[a], (u32)(w - s)) && *w == ' ') in_popt[a] = w[1] == '1';
+        for (u32 a = 0; a < POPT_N; a++) if (slen(popt_id[a]) == (u32)(w - s) && !memcmp(s, popt_id[a], (u32)(w - s)) && *w == ' ') in_popt[a] = w[1] == '1';
         while (*s && *s != '\n') s++; if (*s) s++; }
     in_pad[B_UP] = in_pad[B_LLEFT] = in_pad[B_LRIGHT] = in_pad[B_AXESW] = in_pad[B_DET] = 0;      /* older files still name them */
 }
@@ -172,6 +172,7 @@ static u32 pad_thread(void *u) {
 static void pad_start(void) { static u32 once; if (!__atomic_exchange_n(&once, 1, 5) && !have("nopad.txt")) CreateThread(0, 0x10000, pad_thread, 0, 0x10000, 0); }
 static u8 stick(int neg, int pos, s32 v) { if (neg != pos) return neg ? 0 : 255; s32 x = v / 256 + 128; return (u8)(x < 0 ? 0 : x > 255 ? 255 : x); }
 
+static int have_nofix(void) { static int n = -1; static u64 t; if (n < 0 || now_us() - t > 1000000) t = now_us(), n = have("nosprintfix.txt"); return n; }
 /* Hold or toggle (key bindings page, in_opt): toggled, a press turns it on and the next off; off outside play. Sprint toggled also ends after 0.4 s without moving. */
 int in_toggle(int which, int down, int play, int moving) {
     static int prev[OPT_N], st[OPT_N]; static u64 still[OPT_N]; if (!bind_loaded) in_bind_load(); if (!in_opt[which]) { prev[which] = down; st[which] = 0; return down; }
@@ -263,15 +264,20 @@ I(sceCtrlReadBufferPositive) {
     static const u16 bb[B_N] = { 0, 0, 0, 0, R, L, 0, CRO, CIR, SQU, SQU, 0 /* weapon: wpn_tri */, 0, 0, 0, 0, 0, STA, SEL, UP, LE, RI, DO, 0, 0, 0, 0 };      /* sprint (DO) below: hold or toggle */ int dr = in_drone_now();
     int dtk = det_key(play, alt); if (play) mkey_sync(); if (play) { for (u32 a = 0; a < B_N; a++) if (bb[a] && !(a == B_USE && dtk) && !(dr && (a == B_LLEFT || a == B_LRIGHT) && (bound(B_DRONEL, alt) || bound(B_DRONER, alt))) && bound(a, alt)) b |= bb[a]; }      /* a flying drone takes the steering keys from leaning */ else for (u32 i = 0; i < sizeof m / sizeof *m; i++) if ((m[i].k > 2 || !alt) && mkey(m[i].k)) b |= m[i].menu; for (u32 i = 0; i < sizeof q / sizeof *q; i++) if (!play && pb & q[i].p) b |= q[i].menu;      /* in play the controller goes through its bindings (bound) */
     { int mv = bound(B_FWD, 0) || bound(B_BACK, 0) || bound(B_LEFT, 0) || bound(B_RIGHT, 0) || d.x[0] * d.x[0] + d.x[1] * d.x[1] > 4000 * 4000;
-      u64 nw0(void); int spad = play && pbound(B_SPRINT);
-      /* Controller, Toggle (Dec 23): a short click only gave half a second of sprint, the game wants the button held. So one click holds it until the next click, until the stick is let go for 0.4 s or the game has ended the sprint itself */
+      int spad = play && pbound(B_SPRINT), fwd = bound(B_FWD, 0) || d.x[1] > 6000;      /* sprint lives only while forward is pushed, key or stick (Dec 23, the user: "immediately stop on both when there is no forward input") */
+      /* Controller, Toggle (Dec 23): a short click only gave half a second of sprint, the game wants the button held. So one click holds it until the next click, until forward is let go or the game has ended the sprint itself */
       { static int lat, lp; static u64 at, still, slow; u64 n = now_us(); if (!play || !in_popt[OPT_SPRINT]) lat = 0; else if (spad && !lp) { lat ^= 1; at = n; still = slow = 0; lg("[sprint] controller toggle %s", lat ? "on" : "off"); } lp = spad;
-        if (lat) { if (mv) still = 0; else if (!still) still = n; else if (n - still > 400000) lat = 0; if (pl_speed() > 5.4f) slow = 0; else if (n - at > 1000000) { if (!slow) slow = n; else if (n - slow > 300000) lat = 0; } if (!lat) lg("[sprint] toggle ended by itself after %u ms", (u32)((n - at) / 1000)); } if (play && in_popt[OPT_SPRINT]) spad = lat; }
-      int sdown = (play && kbound(B_SPRINT, alt)) || spad; static int sprev, spd, test = -1; if (sdown && !sprev) spd = spad; if (test < 0) test = have("sprintstop.txt");
+        if (lat) { if (fwd) still = 1; else if (still || n - at > 400000) lat = 0;      /* still: forward was seen since the click */
+           if (pl_speed() > 5.4f) slow = 0; else if (n - at > 700000) { if (!slow) slow = n; else if (n - slow > 150000) lat = 0; } if (!lat) lg("[sprint] toggle ended by itself after %u ms", (u32)((n - at) / 1000)); } if (play && in_popt[OPT_SPRINT]) spad = lat; }
+      static int glitch; int sdown = ((play && kbound(B_SPRINT, alt)) || spad) && (fwd || glitch || have_nofix()); static int sprev, spd, test = -1; if (sdown && !sprev) spd = spad; if (test < 0) test = have("sprintstop.txt");
       if (!bind_loaded) in_bind_load(); int hold = spd || !in_opt[OPT_SPRINT]; static int nofix = -1; static u64 nft; if (nofix < 0 || now_us() - nft > 1000000) { nft = now_us(); int n = have("nosprintfix.txt"); if (n != nofix) lg("[sprintstop] %s (nosprintfix.txt, read every second)", n ? "OFF: the sprint key goes straight to the game" : "on"); nofix = n; } if (nofix) hold = 0, test = 0;      /* Hold: letting go during a sprint ends it with a short crouch tap (aim tap zoomed the view) (sprintstop.txt = try the 3 ways in turn) */
-      static u64 s_down_at, c_at; static int cprev, glitch; u64 nw = now_us(); int cdown = bound(B_CROUCH, alt); if (cdown && !cprev && glitch) { glitch = 0; lg("[sprintstop] crouch pressed: the crouch-sprint state is over, sprint stops work again"); } cprev = cdown; if (cdown) c_at = nw;
+      static u64 s_down_at, c_at; static int cprev; u64 nw = now_us(); int cdown = bound(B_CROUCH, alt); if (cdown && !cprev && glitch) { glitch = 0; lg("[sprintstop] crouch pressed: the crouch-sprint state is over, sprint stops work again"); } cprev = cdown; if (cdown) c_at = nw;
       if (sdown && !sprev) { s_down_at = nw; if (c_at && nw - c_at < 1500000 && !glitch) { glitch = 1; lg("[sprintstop] sprint after a crouch: no crouch taps until the next crouch press (they ended the user's no-collision state)"); } }      /* a tap (< 0.4 s), or a sprint begun within 1.5 s of a crouch (the user's crouch-sprint trick under low things), keeps the game's own sprint */
-      int keep = nw - s_down_at < 400000 || glitch; if ((test || hold) && play && sprev && !sdown && keep) { static u32 nk; if (nk < 20) nk++, lg("[sprintstop] key let go: left to the game (%s)", nw - s_down_at < 400000 ? "a tap" : "sprint after a crouch"); }
+      int keep = (nw - s_down_at < 400000 && !spd) || glitch; static int fprev; static u64 lost; if (fwd || !play) lost = 0; else if (fprev && !glitch && !nofix && !test) lost = nw; fprev = fwd;
+      if (lost && nw - lost > 300000) lost = 0; if (lost && pl_speed() > 5.4f) { ss_method = 3; ss_frames = 2; ss_at = nw; ss_before = pl_speed(); lost = 0; lg("[sprintstop] forward let go at %.2f m/s: crouch tap", ss_before); sprev = 0; }      /* also when the sprint only gets going just after */
+      /* Nothing pushed at all: the game slid on for 0.33 s (5.85 -> 0 m/s); hooks.c halt_step takes the speed away at once. sprintslide.txt = the game's slide */
+      { extern volatile u64 in_halt; static int on = -1; if (on < 0) on = !have("sprintslide.txt"); if (ss_at == nw && on && ss_frames == 2) in_halt = nw; if (mv || !play) in_halt = 0; }
+      if ((test || hold) && play && sprev && !sdown && keep) { static u32 nk; if (nk < 20) nk++, lg("[sprintstop] key let go: left to the game (%s)", nw - s_down_at < 400000 ? "a tap" : "sprint after a crouch"); }
       if ((test || hold) && play && sprev && !sdown && !keep) { float v = pl_speed(); if (v > 5.4f) { ss_method = test ? ss_method % 3 + 1 : 3; ss_frames = ss_method == 2 ? 3 : ss_method == 1 ? 4 : 2; ss_at = now_us(); ss_before = v; lg("[sprintstop] key let go at %.2f m/s: trying way %d", v, ss_method); } }
       /* Toggle: a press while sprinting ends it the same way (crouch tap); that press is not passed on to the game */
       static int swallow; if (!hold && !test && !nofix && play && sdown && !sprev) { float v = pl_speed(); if (v > 5.4f) { ss_method = 3; ss_frames = 2; ss_at = now_us(); ss_before = v; swallow = 1; lg("[sprintstop] toggle pressed at %.2f m/s: crouch tap", v); } }
@@ -279,6 +285,7 @@ I(sceCtrlReadBufferPositive) {
       sprev = sdown;
       if (sdown && !swallow) b |= DO; (void)mv;      /* the game's own sprint: one press runs it ~5 s */
       if (ss_frames > 0) { ss_frames--; if (ss_method == 2) b |= L; else if (ss_method == 3) b |= CIR; }
+      { static int on = -1; static u64 t; if (on < 0) on = have("sticklog.txt"); if (on && play && now_us() - t > 30000) { t = now_us(); u32 pl = ld_u32(0x81F365E8 + 0x3C + 0x88 * ld_u32(0x81F365E8 + 0x48C) + 8); int ok = pl && gmem_ok(pl, 0x700); float x = 0, y = 0; if (ok) { u32 a = ld_u32(pl + 0x310), e = ld_u32(pl + 0x314); memcpy(&x, &a, 4); memcpy(&y, &e, 4); } lg("[spd] %f stick %d at %f %f", pl_speed(), mv, x, y); } }
       if (ss_at && now_us() - ss_at > 300000) { static u32 nl; if (nl++ < 40) lg("[sprintstop] way %d (%s): speed %.2f -> %.2f after 0.3 s", ss_method, ss_method == 1 ? "stick let go" : ss_method == 2 ? "aim tap" : "crouch tap", ss_before, pl_speed()); ss_at = 0; } sprint_rec(play, (b & DO) != 0); sprint_find(play, (b & DO) != 0); }
     { static int was; int ax = play && bound(B_AXESW, alt); if (ax && !was) { in_axe_req = 1; lg("[axe] Switch to axe pressed"); } was = ax; }
     if (wpn_tri(play, alt) && !in_binds_open) b |= TRI;      /* the weapon key also while the game stands still: the wheel stops the look step, and the Gray Tech tutorial waits, paused, for the wheel */

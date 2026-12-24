@@ -496,7 +496,7 @@ New Game resets them at all).
   (hooks.c last_gun, in_axe_req 4), the wheel opens after 0.2 s. The slot test (810A8276 with 1) always answered -1, so in practice every offline tap goes this way; online the game's swap stays.
 - Controller: Switch weapon twice within 0.35 s = axe (in_axe_req 5), held = the wheel; the d-pad's up is free (a wheel button of its own there broke "up" in the menus); L3 on the wheel touches the cube. Look over / lean are gone from the controller (user: aiming peeks by itself).
 - Controller sliders: 0-50 as before, 100 = 2.5 on the game's 0-1 scale. Measured, full stick: 680 degrees a second (166 at 50).
-- Look Acceleration (profile +324 bit 8): its row went on Dec 22, the setting stayed on, the stick took a second to reach its speed. Cleared for the look step (hooks.c sens_look; lookaccel.txt = on). Controller 100 = 4.0 on the
+- Look Acceleration (profile +324 bit 8): its row went on Dec 22, the setting stayed on, the stick took a second to reach its speed. Cleared for the look step (hooks.c sens_look; since Dec 23 a switch on Button Layout, off by default, padbinds.txt "lookaccel"). Controller 100 = 4.0 on the
   game's scale (~1,050 degrees a second, at once); mouse 100 = 4 x the speed of 50. 50 and below as before.
 - Burr charge: the second fire sets a charge off when one is out (input.c det_press), F still does on the keyboard. "Out" = the game draws its red icon (picture 7B19EAB3, render.c r_burr_at), no longer a count of presses
   (empty presses counted too). The widget +0x9C728 does not tell. Detonate / Switch to axe are off the controller page only (user), the keyboard keeps both.
@@ -504,4 +504,7 @@ New Game resets them at all).
 - cube_finger: a smooth drag was tried and taken out again; the user wants one side per press.
 - Stick up / down at 70 % of sideways (hooks.c, the look object's +20 x step time taken back in part; vertlook.txt = percent). During sideways turns the game itself moves the pitch a little at times (+20 is 0 then).
 - Button Layout has its own Hold / Toggle for Weapon ability and Sprint (in_popt, padbinds.txt "fire2mode" / "sprintmode"; sprint starts as Toggle). A short click on the controller gave only ~0.5 s of sprint: Toggle now holds
-  the button until the next click, 0.4 s without the stick, or the game ending the sprint (log "[sprint]"); Hold = while held. Both end a running sprint with the crouch tap, as the keyboard does.
+  the button until the next click, forward let go, or the game ending the sprint (log "[sprint]"); Hold = while held. Both end a running sprint with the crouch tap, as the keyboard does.
+- Sprint ends the moment forward is let go (user, Dec 23), keyboard and controller, Hold and Toggle: crouch tap (input.c "lost"), and with nothing else pushed the real speed (physics body [player +1F0] +1B0, +1B4) is
+  cleared for 0.15 s inside the game's step (hooks.c halt_step): 5.85 -> 0 in one step instead of a 0.33 s slide. Clearing only the copy (+6F0) let the slide come back. Not in the air. sprintslide.txt = the game's slide.
+  The crouch-sprint trick is left alone (glitch). Test copies: run at most what is needed, a leftover texdump.txt looks like a 2 s freeze.
