@@ -23,9 +23,9 @@ int have(const char *n); int in_aiming(void); volatile u64 in_scope_at; static i
 static const char *sens_path(char *p) { scopy(p, g_root, 300); scopy(p + slen(p), "sens.txt", 40); return p; }
 static void sens_load(void) { if (sens_ok) return; sens_ok = 1; char p[400], b[64] = { 0 }; u32 n = 0; HANDLE h = CreateFileA(sens_path(p), 0x80000000u, 3, 0, 3, 0, 0); if (h == (HANDLE)-1) return; ReadFile(h, b, 60, &n, 0); CloseHandle(h);
     int i = 0; for (char *q = b; *q && i < 2;) { if (*q >= '0' && *q <= '9') { int v = 0; while (*q >= '0' && *q <= '9' && v < 1000) v = v * 10 + *q++ - '0'; sens_v[i++] = v > 100 ? 100 : v; } else if (*q == '-') { i++; q++; while (*q >= '0' && *q <= '9') q++; } else q++; } lg("[sens] ads %d, scope %d (-1 = as Look)", sens_v[0], sens_v[1]); }
-volatile int in_mpmenu; static void sens_save(void) { if (!sens_dirty) return; sens_dirty = 0; char p[400], b[64]; int n = 0; for (int i = 0; i < 2; i++) { int v = sens_v[i]; if (v < 0) { b[n++] = '-'; b[n++] = '1'; } else { if (v > 99) b[n++] = (char)('0' + v / 100); if (v > 9) b[n++] = (char)('0' + v / 10 % 10); b[n++] = (char)('0' + v % 10); } b[n++] = i ? '\n' : ' '; }
+volatile int in_mpmenu; void in_psens_save(void); static void sens_save(void) { if (sens_dirty & 2) in_psens_save(); if (!(sens_dirty & 1)) { sens_dirty = 0; return; } sens_dirty = 0; char p[400], b[64]; int n = 0; for (int i = 0; i < 2; i++) { int v = sens_v[i]; if (v < 0) { b[n++] = '-'; b[n++] = '1'; } else { if (v > 99) b[n++] = (char)('0' + v / 100); if (v > 9) b[n++] = (char)('0' + v / 10 % 10); b[n++] = (char)('0' + v % 10); } b[n++] = i ? '\n' : ' '; }
     u32 w; HANDLE h = CreateFileA(sens_path(p), 0x40000000u, 0, 0, 2, 0x80, 0); if (h != (HANDLE)-1) { WriteFile(h, b, n, &w, 0); CloseHandle(h); } lg("[sens] saved: ads %d, scope %d", sens_v[0], sens_v[1]); }
-/* The controller has its own three (Look, ADS, Scope; Dec 23, the user), set on the Button Layout page (padpage.h), kept in padsens.txt: 0-100, 50 = the game's middle */
+/* The controller has its own three (Look, ADS, Scope; Dec 23, the user), set on the same page when it is opened by controller, kept in padsens.txt: 0-100, 50 = the game's middle */
 int in_psens[3] = { 50, 50, 50 }; static int psens_ok;
 static void psens_load(void) { if (psens_ok) return; psens_ok = 1; char p[400], b[64] = { 0 }; u32 n = 0; scopy(p, g_root, 300); scopy(p + slen(p), "padsens.txt", 40); HANDLE h = CreateFileA(p, 0x80000000u, 3, 0, 3, 0, 0); if (h == (HANDLE)-1) return; ReadFile(h, b, 60, &n, 0); CloseHandle(h);
     int i = 0; for (char *q = b; *q && i < 3;) if (*q >= '0' && *q <= '9') { int v = 0; while (*q >= '0' && *q <= '9' && v < 1000) v = v * 10 + *q++ - '0'; in_psens[i++] = v > 100 ? 100 : v; } else q++; }
@@ -35,9 +35,14 @@ void in_psens_save(void) { char p[400], b[64]; u32 n = 0, w; for (int i = 0; i <
 static int sens_mode(void) { return now_us() - in_scope_at < 150000 ? 2 : in_aiming() ? 1 : 0; }
 static float sens_now(int m, float look) { sens_load(); return m && sens_v[m - 1] >= 0 ? sens_v[m - 1] * 0.01f : look; }
 static void sens_back(void) { if (sens_at) { st_u32(sens_at, sens_was); sens_at = 0; } }
-static int sens_cmd(const char *k, const char *a) {      /* a slider of ours was moved */
+/* The page shows the three of the device it was opened with (Dec 23, the user wanted the controller's on this page, not on Button Layout): opened by controller, the sliders are in_psens and
+   named "Controller ..." (keytext.h, kernel.c kt_ask). They are filled when the page is chosen (811E486E, "lala(" "List_Controls..."); Look's own command is made unknown to the game then. */
+int sens_pad; static u32 sens_mv; static char sens_mp[160];
+static int sens_cmd(CPU *c, const char *k, const char *a) {      /* a slider of ours was moved */
+    if (sens_pad) { static const char *const pn[3] = { "setlooksensitivity", "UI_LABEL_FLIPANALOGSTICKS", "UI_LABEL_FLIPTRIGGERS" };
+        for (int i = 0; i < 3; i++) { u32 j = 0; while (pn[i][j] && pn[i][j] == k[j]) j++; if (pn[i][j] || k[j]) continue; int v = 0; while (*a >= '0' && *a <= '9' && v < 1000) v = v * 10 + *a++ - '0'; v = v > 100 ? 100 : v; if (v != in_psens[i]) in_psens[i] = v, sens_dirty |= 2; if (!i) c->r[1]++; return 1; } }
     static const char *const nm[2] = { "UI_LABEL_FLIPANALOGSTICKS", "UI_LABEL_FLIPTRIGGERS" };
-    for (int i = 0; i < 2; i++) { u32 j = 0; while (nm[i][j] && nm[i][j] == k[j]) j++; if (nm[i][j] || k[j]) continue; int v = 0; while (*a >= '0' && *a <= '9' && v < 1000) v = v * 10 + *a++ - '0'; sens_load(); sens_v[i] = v > 100 ? 100 : v; sens_dirty = 1; return 1; }
+    for (int i = 0; i < 2; i++) { u32 j = 0; while (nm[i][j] && nm[i][j] == k[j]) j++; if (nm[i][j] || k[j]) continue; int v = 0; while (*a >= '0' && *a <= '9' && v < 1000) v = v * 10 + *a++ - '0'; sens_load(); sens_v[i] = v > 100 ? 100 : v; sens_dirty |= 1; return 1; }
     sens_save(); return 0;
 }
 HOOK(8102E67E) { static u32 last; if (c->v.f[0] < 0.3f) return; if (last != c->r[2]) { last = c->r[2]; static int n; if (n < 30) n++, lg("[sens] scope picture %x", c->r[2]); } in_scope_at = now_us(); }
@@ -45,20 +50,23 @@ static void sens_look(CPU *c) {
     sens_back(); int m = sens_mode(); { static int was = -1, n; if (m != was && n < 60) n++, lg("[sens] %s", m == 2 ? "scope" : m ? "aiming" : "look"); was = m; } psens_load(); CPU k = *c; guest_call(c, 0x8115E0A1); c->r[1] = 0; guest_call(c, 0x8115E125); u32 pr = c->r[0]; *c = k; if (!gmem_ok(pr, 0x340)) return;
     u32 w = ld_u32(pr + 0x330); float f; memcpy(&f, &w, 4); float e = in_psens[m] * 0.01f; if (e != f) { sens_at = pr + 0x330; sens_was = w; memcpy(&w, &e, 4); st_u32(sens_at, w); }
 }
-HOOK(81020F62) {
-    u32 mv = ld_u32(c->r[0] + 4); if (!mv) return; sens_load(); sens_back(); const char *path = STR(c->r[1]); u32 pl = slen(path); if (pl > 150) return; CPU k = *c;
+static void sens_show(CPU *c, u32 mv, const char *path, int all) {      /* all: Look too (the game fills that one itself when the menu is loaded) */
+    sens_load(); psens_load(); sens_back(); u32 pl = slen(path); if (pl > 150) return; CPU k = *c;
     guest_call(c, 0x8115E0A1); c->r[1] = 0; guest_call(c, 0x8115E125); u32 pr = c->r[0]; *c = k; float look = 0.5f; if (gmem_ok(pr, 0x340)) { u32 w = ld_u32(pr + 0x330); memcpy(&look, &w, 4); }
-    static const char *const nm[2] = { ".flipSticks", ".flipTriggers" };
-    for (int i = 0; i < 2; i++) {
+    sens_pad = in_dev != 0;
+    static const char *const nm[3] = { ".sensitivity", ".flipSticks", ".flipTriggers" };
+    for (int i = all ? 0 : 1; i < 3; i++) {
         u32 sp = (k.r[13] - 0x400) & ~15u, val = sp + 0x40, num = sp + 0x50, str = sp + 0x80; memset(G(sp), 0, 0x200); scopy(G(str), path, 160); scopy((char *)G(str) + pl, nm[i], 20);
         *c = k; c->r[13] = sp; c->r[0] = mv; c->r[1] = val; c->r[2] = str; guest_call(c, 0x81320F35); u32 t = ld_u32(val + 4), ob = ld_u32(val); u32 tt = t & 0x8F;
-        if (tt >= 8 && tt <= 10 && ob) { double d = sens_v[i] >= 0 ? sens_v[i] : 100.0 * look; u64 q; memcpy(&q, &d, 8); st_u32(num, 0); st_u32(num + 4, 5); st_u32(num + 8, (u32)q); st_u32(num + 12, (u32)(q >> 32));
-            c->r[13] = sp; st_u32(sp, tt == 10); c->r[0] = ob; c->r[1] = ld_u32(val + 8); c->r[2] = 0x81775AC4; c->r[3] = num; guest_call(c, ld_u32(ld_u32(ob) + 0x18)); static int n; if (n < 12) n++, lg("[sens] slider%s = %d (%u)", nm[i], (int)d, c->r[0]); }
+        if (tt >= 8 && tt <= 10 && ob) { double d = sens_pad ? in_psens[i] : i && sens_v[i - 1] >= 0 ? sens_v[i - 1] : 100.0 * look; u64 q; memcpy(&q, &d, 8); d = (int)(d + 0.5); st_u32(num, 0); st_u32(num + 4, 5); st_u32(num + 8, (u32)q); st_u32(num + 12, (u32)(q >> 32));
+            c->r[13] = sp; st_u32(sp, tt == 10); c->r[0] = ob; c->r[1] = ld_u32(val + 8); c->r[2] = 0x81775AC4; c->r[3] = num; guest_call(c, ld_u32(ld_u32(ob) + 0x18)); static int n; if (n < 40) n++, lg("[sens] slider%s = %d (%u)", nm[i], (int)d, c->r[0]); }
         else { static int n; if (n < 12) n++, lg("[sens] %s: not found (type %x)", (char *)G(str), t); }
         if (t & 0x40 && ob) { c->r[13] = sp; c->r[0] = ob; c->r[1] = val; c->r[2] = ld_u32(val + 8); guest_call(c, ld_u32(ld_u32(ob) + 0xC)); }
     }
     *c = k;
 }
+HOOK(810207F2) { if (sens_pad && c->r[1] && c->r[2] && STR(c->r[1])[0] == 's') sens_cmd(c, STR(c->r[1]), STR(c->r[2])); }      /* the options' own commands, every menu: Look */
+HOOK(81020F62) { u32 mv = ld_u32(c->r[0] + 4); if (!mv || slen(STR(c->r[1])) > 150) return; sens_mv = mv; scopy(sens_mp, STR(c->r[1]), 160); sens_show(c, mv, sens_mp, 0); }
 
 /* Mouse look. The look object (r0) holds the view's pitch (+8) and heading (+10) in degrees; the game has just added the stick's speed x time and now
    makes the view from them. The game's own LOOK SENSITIVITY (profile +330, 0 to 1) and INVERT settings (+324: 1 up/down, 2 left/right) count for the mouse too. */
@@ -464,8 +472,8 @@ static void mpm(int on) { if (in_mpmenu != on) lg("[mpmenu] %s", on ? "shown" : 
 HOOK(81024802) { mpm(0); }
 HOOK(81024A68) { mpm(1); }
 HOOK(81024C7A) { mpm(0); }
-HOOK(811E486E) { const char *k = STR(c->r[1]), *a = c->r[2] ? STR(c->r[2]) : ""; if (sens_cmd(k, a)) return; if (k[0] == 'l' && k[1] == 'a' && k[2] == 'l' && k[3] == 'a' && k[4] == '(' && !k[5]) { lg("[menu] chosen %s", a);
-    const char *w = "List_Flip"; u32 i = 0; while (w[i] && a[i] == w[i]) i++; { const char *g = "Popup_Controls"; u32 j = 0; while (g[j] && a[j] == g[j]) j++; if (!g[j] && !a[j]) in_gfx_req = 1; } if (!w[i] && !a[i]) in_binds_req = 1; } }
+HOOK(811E486E) { const char *k = STR(c->r[1]), *a = c->r[2] ? STR(c->r[2]) : ""; if (sens_cmd(c, k, a)) return; if (k[0] == 'l' && k[1] == 'a' && k[2] == 'l' && k[3] == 'a' && k[4] == '(' && !k[5]) { lg("[menu] chosen %s", a);
+    const char *w = "List_Flip"; u32 i = 0; while (w[i] && a[i] == w[i]) i++; { const char *g = "Popup_Controls"; u32 j = 0; while (g[j] && a[j] == g[j]) j++; if (!g[j] && !a[j]) in_gfx_req = 1; } if (!w[i] && !a[i]) in_binds_req = 1; } { const char *g = "List_Controls"; u32 j = 0; while (g[j] && a[j] == g[j]) j++; if (!g[j] && sens_mv) sens_show(c, sens_mv, sens_mp, 1); } }
 HOOK(8108B9CA) { u32 o = ld_u32(c->r[0] + 0x14); if (!o || !gmem_ok(o + 0x334, 4) || !(ld_u32(o + 0x334) & 0x20)) return; u64 n = now_us(); if (n - in_drone_at > 1000000) lg("[drone] in flight (component %x)", c->r[0]); in_drone_at = n; }
 
 /* Streaming (missing objects / ground: the game stops asking for archive data after 2-6 minutes while the Fios threads sit idle). Calls from the game

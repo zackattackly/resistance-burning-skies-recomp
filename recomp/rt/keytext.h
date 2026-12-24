@@ -10,7 +10,7 @@ static const char *const kt_full[][2] = {
     { "UI_LABEL_VIEWEULA", "New Game +" },
     { "UI_DIALOG_TRIAL_MODE", "New Game +" },      /* the message before New Game + (kernel.c ngpatch; the demo's texts, else unused) */
     { "UI_DIALOG_TRIAL_MODE_BD", "This is meant for players familiar with the game's mechanics and story. You will still need to assign Grey Tech weapon upgrades on your first run." },
-    { "UI_LABEL_FLIPANALOGSTICKS", "ADS Sensitivity" }, { "UI_LABEL_FLIPTRIGGERS", "Scope Sensitivity" },      /* hooks.c sens_* */
+    { "UI_LABEL_LOOKSENSITIVITY", "Look Sensitivity" }, { "UI_LABEL_FLIPANALOGSTICKS", "ADS Sensitivity" }, { "UI_LABEL_FLIPTRIGGERS", "Scope Sensitivity" },      /* hooks.c sens_* */
     { "UI_DIALOUGE_NOTCONNECTED", "Unable to connect to the online server." }, { "UI_DIALOUGE_NOTCONNECTED1", "Connection Failed" }, { "UI_DIALOUGE_NOTCONNECTED1_BODY", "The online server did not answer. Check your internet connection and try again." }, { "UI_DIALOUGE_NOTCONNECTED2", "No Gamertag" }, { "UI_DIALOUGE_NOTCONNECTED2_BODY", "You need a gamertag to play online. Choose Multiplayer again to make one." }, { "UI_DIALOUGE_NOTCONNECTED3", "Connection Stopped" }, { "UI_DIALOUGE_NOTCONNECTED3_BODY", "You were not connected to the online server. Choose Multiplayer to try again." }, { "UI_DIALOUGE_NOTCONNECTED8", "Connection Lost" }, { "UI_DIALOUGE_NOTCONNECTED8_BODY", "The connection to the online server was lost." }, 
     { "UI_LABEL_LEADERBAORDS", "Change Gamertag" },      /* kernel.c, hooks.c: gamertag.h */
     { "UI_LABEL_NEWGAMEPLUS", "New Game" },      /* the Single Player page's New Game (kernel.c lists B, C, D; hooks.c ng_reset) */
@@ -60,9 +60,9 @@ static const char *const kt_full[][2] = {
     { "UI_CONTROLS_BUTTON_SELECT", "{graytech}  Scoreboard (Multiplayer)" },
     { "UI_CONTROLS_BUTTON_SELECT2", "{graytech}  Gray Tech (SP)/ Scoreboard (MP)" },
     { "UI_CONTROLS_VBUTTON_GRENADE", "{grenade} to Throw Grenade/<br>Hold {grenade} to Aim" },
-    { "UI_LABEL_FLIPOPTIONS", "Key Bindings" },
+    { "UI_LABEL_FLIPOPTIONS", "Key Bindings / Button Layout" },
     { "UI_LABEL_VIEWCONTROLS", "Graphics" },
-    { "UI_HEADER_FLIPOPTIONS", "Key Bindings" },
+    { "UI_HEADER_FLIPOPTIONS", "Key Bindings / Button Layout" },
     { "UI_CONTROLS_STICK_L", "{forward} {left} {back} {right}  Move" },
     { "UI_CONTROLS_STICK_R", "Mouse  Look" },
     { "UI_CONTROLS_DPAD", "{leanleft} / {leanright}  Move alongside cover" },
@@ -119,6 +119,7 @@ static const char *const kt_full[][2] = {
 };
 /* Lines whose controller version is more than other button names (kernel.c kt_pad: {name} = the controller's button, Enter / Backspace / Esc / Arrows become its buttons) */
 static const char *const kt_padtext[][2] = {
+    { "UI_LABEL_LOOKSENSITIVITY", "Controller Look" }, { "UI_LABEL_FLIPANALOGSTICKS", "Controller ADS" }, { "UI_LABEL_FLIPTRIGGERS", "Controller Scope" },
     { "UI_NAVHELP_MAIN_TOUCH", " " }, { "UI_NAVHELP_LIST_TOUCH", " " }, { "UI_NAVHELP_COVERFLOW_TOUCH", " " }, { "UI_NAVHELP_OPTIONS_TOUCH", " " }, { "UI_NAVHELP_PAUSE_SP_TOUCH", " " }, { "UI_NAVHELP_PAUSE_MP_TOUCH", " " },
     { "UI_NAVHELP_LIST_SCROLL_TOUCH", " " }, { "UI_NAVHELP_INTEL_TOUCH", " " }, { "UI_NAVHELP_INTEL_SC_TOUCH", " " },
     { "UI_CONTROLS_STICK_R", "Right stick  Look" }, { "UI_CONTROLS_SPRINT_DESCRIPTION", "Press {sprint} while moving forward to sprint." }, { "UI_TUT_BD_SPRINT_TUT", "Press {sprint} while moving forward to sprint." },

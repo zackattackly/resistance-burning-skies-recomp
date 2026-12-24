@@ -478,7 +478,7 @@ New Game resets them at all).
 
 ### Weapon switching as on the Vita, full controller support (Dec 23; tested by script, not yet with a real controller)
 - Switching (replaces the notes above on the wheel going through all guns): a tap of Switch weapon or one scroll = the game's own swap with the previous gun (none at a mission's start); held = the weapon wheel. wheelallguns.txt = the old cycle.
-- Button Layout = the page right of Key Bindings (padpage.h, padbinds.txt): 22 actions, its own Look / ADS / Scope sliders (padsens.txt). The user will choose the defaults: input.c `in_pad_def`.
+- Button Layout = the page right of Key Bindings (padpage.h, padbinds.txt): 22 actions. The user will choose the defaults: input.c `in_pad_def`.
 - The device used last (`in_dev`; connecting a controller counts) decides the names in the game's texts (kernel.c kt_ask, HOOK 8130E534: keys by alias, texts written live) and the touch sign: E, or the button (render.c sg_*: PlayStation signs, or X A B Y).
 - The right stick: the game ignores the first 41 % of the way; `look_curve` lays the whole way over 41-100 %. Measured with slider 50: turning starts right past the small dead zone. Sliders 0 / 100: about a quarter / double.
 - Screens that know only touch: Start (A, Enter), the weapon wheel (`slot_finger`: either stick), Grey Tech (`cube_finger`: A opens, d-pad / stick / W A S D turn, A unlocks, LB / RB or Q / E change the weapon).
@@ -486,3 +486,8 @@ New Game resets them at all).
 - "Opening two" (user): the program was linked as a console program, so Windows opened a text window beside the game; now /subsystem:windows (PowerShell does not wait for it: use Start-Process -Wait).
   A second start brings the running game to the front and ends (render.c r_already; not in test runs). The first start after an update can take ~10 s (files opened 250 ms each, quicker every time: probably the antivirus).
 - A paired Bluetooth controller is listed and can be opened while it is off: it counts only after its first report (pad_thread `heard`).
+- Sensitivity (user: "in its own page"): Control Options shows the three sliders of the device it was opened with; by controller they are "Controller Look / ADS / Scope" (padsens.txt).
+  hooks.c sens_show fills them when the page is chosen, sens_cmd takes the moves (Look's own command, setlooksensitivity, is handled in 810207F2 for every menu), kt_ask names them.
+- Freeze on leaving Key Bindings (user): that page has no rows; opened by buttons, the game's List() highlighted row 0, its script stopped and the page was never registered: no "back" worked.
+  With the mouse nothing is highlighted, so it had always passed. kernel.c kpatch (tools\emptylist.py): highlight only if there are rows; Main, Pause SP and Pause MP. Leaving = one circle press.
+- Movies are skipped by A, B or Menu too (HOOK 810E02F6). Scenes played by the level itself cannot be skipped by anything yet.
