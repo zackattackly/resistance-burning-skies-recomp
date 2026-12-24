@@ -23,3 +23,14 @@ for f in ("Menu_Main.gfx","Menu_Pause_SP.gfx","Menu_Pause_MP.gfx"):
     out+=b"".join(raw(n) for n in range(fo,gi+1))+b"\x24\x00"+b"".join(raw(n) for n in range(gi+3,e))
     was=b[base+s:base+end]; assert len(out)<=len(was),(len(out),len(was)); out+=b"\x02"*(len(was)-len(out))
     print('    { "%s", 0x%X, %d, "%s", "%s" },'%(f.lower(),base+s,len(was),was.hex(),out.hex()))
+
+    # the d-pad on a page without rows: updateFocus took row 0, failed and left the menu locked. In place of its debug trace: no rows = unlock and return
+    i=next(k for k,l in enumerate(t) if l.startswith("#### List.updateFocus,")); base=int(t[i].split()[-1],16); L=[]
+    for l in t[i+1:]:
+        if not l.strip(): break
+        a,o=l.strip().split(" ",1); L.append((int(a),o))
+    k=next(n for n in range(len(L)) if L[n][1].startswith("getproperty tB"))-1; end=int(L[k+2][1].split("-> ")[1]); s=L[k][0]
+    le=next(n for n in range(len(L)) if L[n][1].startswith("getproperty length")); d=next(n for n in range(len(L)) if L[n][1].startswith("callpropvoid disable"))
+    a=b"\xd0"+raw(le-1)+raw(le)+b"\x11"; tail=b"\xd0"+raw(d-2)+raw(d-1)+raw(d)+b"\x47"; was=b[base+s:base+end]; assert "item" in L[le-1][1] and "menuMaster" in L[d-2][1]
+    a+=(end-s-len(a)-3).to_bytes(3,"little"); out=a+tail; assert len(out)<=len(was); out+=b"\x02"*(len(was)-len(out))
+    print('    { "%s", 0x%X, %d, "%s", "%s" },'%(f.lower(),base+s,len(was),was.hex(),out.hex()))

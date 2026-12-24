@@ -52,19 +52,19 @@ Plug in an Xbox or PlayStation controller, or connect it with Bluetooth. You can
 | Fire / aim | RT / LT | R2 / L2 |
 | Weapon ability | Right stick click | R3 |
 | Reload, use, touch prompt | X | Square |
-| Swap weapon / weapon wheel | Y / hold Y | Triangle / hold Triangle |
+| Swap to the last gun / axe in hand | Y / hold Y | Triangle / hold Triangle |
+| Weapon wheel | Hold D-pad up | Hold D-pad up |
 | Axe attack | RB | R1 |
 | Grenade / hedgehog | LB / D-pad down | L1 / D-pad down |
 | Jump / crouch | A / B | Cross / Circle |
 | Sprint | Left stick click | L3 |
-| Look over cover, lean | D-pad up, left, right | D-pad up, left, right |
 | Grey Tech | View | Share |
 | Pause | Menu | Options |
 | Skip a movie | A, B or Menu | Cross, Circle or Options |
 
-On the weapon wheel, point either stick at the weapon and let go of the button. On the Grey Tech screen, A opens the cube, the D-pad or a stick turns it, A unlocks the upgrade, and LB / RB change the weapon.
+On the weapon wheel, point either stick at the weapon and let go of the button. Clicking the left stick (L3) there opens Grey Tech. On the Grey Tech screen, A opens the cube, the D-pad or a stick turns it, A unlocks the upgrade, and LB / RB change the weapon.
 
-To change the buttons, open **Options > Key Bindings / Button Layout** and go one page to the right (RB / R1, or click **Controller**). The controller has its own Look, ADS and Scope sensitivity: open **Options > Control Options** with the controller and the sliders there are the controller's.
+To change the buttons, open **Options > Key Bindings / Button Layout** and go one page to the right (RB / R1, or click **Controller**). The controller has its own Look, ADS and Scope sensitivity: open **Options > Control Options** with the controller and the sliders there are the controller's. 50 is the game's normal speed, 100 about four times that.
 
 To change how fast the mouse turns, open **Options > Control Options**. Look, ADS (aiming down sights) and Scope each have their own slider. The pause menu has the same options, also in online matches.
 

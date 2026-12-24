@@ -212,8 +212,8 @@ static void kt_pad(u16 *o, u32 *m, const char *s, const char *from) {
         if ((n = kt_word(s, "{forward} {left} {back} {right}"))) { if (in_pad_ps()) o[(*m)++] = 0x25D0; else kt_puts(o, m, "the left stick"); s += n - 1; continue; }
         if ((s == from || s[-1] == ' ') && ((n = kt_word(s, "Enter ")) || (n = kt_word(s, "Backspace ")) || (n = kt_word(s, "Esc ")) || (n = kt_word(s, "Arrows ")))) {
             if (*s == 'A') o[(*m)++] = 0x2195; else { in_padglyph(*s == 'E' && s[1] == 'n' ? 0x1000 : *s == 'B' ? 0x2000 : 0x10, g); for (u16 *q = g; *q; q++) o[(*m)++] = *q; } o[(*m)++] = ' '; s += n - 1; continue; }
-        if (*s == '{') { const char *e = s + 1; while (*e && *e != '}') e++; u32 l = (u32)(e - s - 1), a = 0; for (; *e && a < B_N; a++) { u32 j = 0; if (kt_len(in_bind_id[a]) != l) continue; while (j < l && (s[1 + j] | 32) == in_bind_id[a][j]) j++; if (j == l) break; }
-            if (*e && a < B_N) { in_padglyph(in_pad[a], g); int caps = s[1] >= 'A' && s[1] <= 'Z'; for (u16 *q = g; *q; q++) o[(*m)++] = (u16)(caps && *q >= 'a' && *q <= 'z' ? *q - 32 : *q); s = e; continue; } }
+        if (*s == '{') { const char *e = s + 1; while (*e && *e != '}') e++; u32 l = (u32)(e - s - 1), a = 0; for (; *e && a < B_PN; a++) { u32 j = 0; if (kt_len(in_bind_id[a]) != l) continue; while (j < l && (s[1 + j] | 32) == in_bind_id[a][j]) j++; if (j == l) break; }
+            if (*e && a < B_PN) { in_padglyph(in_pad[a], g); int caps = s[1] >= 'A' && s[1] <= 'Z'; for (u16 *q = g; *q; q++) o[(*m)++] = (u16)(caps && *q >= 'a' && *q <= 'z' ? *q - 32 : *q); s = e; continue; } }
         o[(*m)++] = (u8)*s; } (void)ps;
 }
 enum { KT_N = sizeof kt_full / sizeof *kt_full, KT_LEN = 420 }; static u32 kt_buf, kt_key, kt_hash; static u32 kt_gen[KT_N][2];      /* the text's number + 1, 0 = none yet; [1] controller */
@@ -341,6 +341,9 @@ static const struct { const char *f; u32 at; u8 n; const char *was, *is; } kpatc
     { "menu_main.gfx", 0x15201, 71, "d066b80566e40a962a120a000029d266e50a2ce308ab962a120a000029d266e50a2ce508ab96121d0000d02400688202d0668d034fe60a00d066b105d066820266e00a4fe70a00", "d066b80566e40a113c0000d266df0a66e10a12310000d266e50a2ce30813260000d266e50a2ce508131b0000d02400688202d0668d034fe60a00d066b105240066e00a4fe70a00" },
     { "menu_pause_sp.gfx", 0xA3BE, 71, "d0668f0366a106962a120a000029d266a2062ccf06ab962a120a000029d266a2062cd006ab96121d0000d02400688601d066f9014fa30600d0668803d0668601669d064fa40600", "d0668f0366a106113c0000d2669c06669e0612310000d02400688601d066f9014fa30600d06688032400669d064fa4060002020202020202020202020202020202020202020202" },
     { "menu_pause_mp.gfx", 0x9916, 69, "d0668903669c06962a120a000029d2669d062c8c06ab962a120a000029d2669d062c8d06ab96121b0000d02400686ad066fd014f9e0600d066f602d0666a6698064f9f0600", "d0668903669c06113a0000d2669706669906122f0000d02400686ad066fd014f9e0600d066f60224006698064f9f0600020202020202020202020202020202020202020202" },
+    { "menu_main.gfx", 0x15614, 35, "d066ae05121b00005dc806d066b4052cc30ca0d1a02cff09a0d2a02ccb09a04fc80601", "d066b10566df0611180000d066b805274ff40a01470202020202020202020202020202" },
+    { "menu_pause_sp.gfx", 0xA7D1, 35, "d0668503121b00005d8804d0668b032cde06a0d1a02c8404a0d2a02c8504a04f880401", "d066880366990411180000d0668f03274fb10601470202020202020202020202020202" },
+    { "menu_pause_mp.gfx", 0x9D24, 35, "d0668303121b00005dfa03d06686032c8706a0d1a02cdd05a0d2a02c8105a04ffa0301", "d066f602668d0511180000d0668903274fac0601470202020202020202020202020202" },
     /* the Key Bindings page (was Flip Control Options): its two addToggle calls are gone, so the game shows the page empty and render.c fills it. In their
        place, and in place of the controls popup's registration (Popup_Controls, a picture of the Vita), a second empty page like it is made under the name
        "Popup_Controls" (header UI_LABEL_VIEWCONTROLS = "Graphics"): the View Controls entry, renamed Graphics, opens it and render.c draws the graphics page on it. */

@@ -17,11 +17,11 @@ static STEP *script(u32 kind, u32 from) {                     /* the next step o
 /* ---- key bindings (F1 in the game window opens the panel, render.c binds_*): two keys or mouse buttons for each action, kept in keybinds.txt
    as lines "name code code" (Windows key codes in hex; 1 2 4 5 6 = left, right, middle, 4th, 5th mouse button; 0E = the mouse wheel either way).
    The menus keep their fixed keys (arrows, Enter, Backspace, Esc). The texts of the game name the bound keys (keytext.h, read at start). */
-const char *const in_bind_name[B_N] = { "Move forward", "Move back", "Move left", "Move right", "Fire", "Zoom / aim", "Weapon ability", "Jump",
+const char *const in_bind_name[B_PN] = { "Move forward", "Move back", "Move left", "Move right", "Fire", "Zoom / aim", "Weapon ability", "Jump",
     "Crouch / cover", "Reload", "Use", "Switch weapon", "Sprint", "Axe attack", "Grenade", "Hedgehog grenade", "Touch prompt",
-    "Pause menu", "Gray Tech / scoreboard", "Look over cover", "Lean left", "Lean right", "Down", "Steer drone left", "Steer drone right", "Switch to axe", "Detonate Burr charge" };
-const char *const in_bind_id[B_N] = { "forward", "back", "left", "right", "fire", "zoom", "fire2", "jump", "crouch", "reload", "use", "weapon", "sprint", "axe", "grenade", "hedgehog",
-    "touch", "pause", "graytech", "up", "leanleft", "leanright", "down", "droneleft", "droneright", "axeswitch", "detonate" };
+    "Pause menu", "Gray Tech / scoreboard", "Look over cover", "Lean left", "Lean right", "Down", "Steer drone left", "Steer drone right", "Switch to axe", "Detonate Burr charge", "Weapon wheel" };
+const char *const in_bind_id[B_PN] = { "forward", "back", "left", "right", "fire", "zoom", "fire2", "jump", "crouch", "reload", "use", "weapon", "sprint", "axe", "grenade", "hedgehog",
+    "touch", "pause", "graytech", "up", "leanleft", "leanright", "down", "droneleft", "droneright", "axeswitch", "detonate", "wheel" };
 const char *const in_opt_name[OPT_N] = { "Weapon ability", "Sprint" }; static const char *const opt_id[OPT_N] = { "fire2mode", "sprintmode" }; u8 in_opt[OPT_N];
 const u8 in_bind_def[B_N][2] = { { 'W', 0 }, { 'S', 0 }, { 'A', 0 }, { 'D', 0 }, { 1, 0 }, { 2, 0 }, { 4, 'X' }, { 0x20, 0x0D }, { 'C', 0x11 }, { 'R', 0 }, { 'F', 0 }, { '1', 0x0E },
     { 0x10, 0 }, { 'V', 0 }, { 'G', 5 }, { 'H', 6 }, { 'E', 0 }, { 0x1B, 0 }, { 0x09, 0 }, { 0x26, 0 }, { 0x25, 0 }, { 0x27, 0 }, { 0x28, 0 }, { 0x25, 0 }, { 0x27, 0 }, { '2', 0 }, { 'F', 0 } };
@@ -52,17 +52,18 @@ void in_keyname(u32 c, char *o) {
 }
 /* ---- the controller's buttons for the same actions (padbinds.txt, "name BITS"; the page's Controller side). Bits as XInput's, 400 / 800 = the triggers.
    The sticks are fixed: left moves, right looks. In menus the buttons are fixed too. A button may do several things that never happen together (as at the start). */
-const u16 in_pad_def[B_N] = { 0, 0, 0, 0, 0x800, 0x400, 0x80, 0x1000, 0x2000, 0x4000, 0x4000, 0x8000, 0x40, 0x200, 0x100, 2, 0x4000, 0x10, 0x20, 1, 4, 8, 0, 4, 8, 0, 2 };
-u16 in_pad[B_N]; volatile int in_dev; volatile u32 in_bind_gen;      /* in_dev: 1 = the controller was used last (texts, arrow); in_bind_gen: counts changes (kernel.c writes the texts again) */
+const u16 in_pad_def[B_PN] = { 0, 0, 0, 0, 0x800, 0x400, 0x80, 0x1000, 0x2000, 0x4000, 0x4000, 0x8000, 0x40, 0x200, 0x100, 2, 0x4000, 0x10, 0x20, 0, 0, 0, 0, 4, 8, 0, 2, 1 };      /* no look over / lean on the controller (Dec 23, the user: aiming peeks by itself) */
+u16 in_pad[B_PN]; volatile int in_dev; volatile u32 in_bind_gen;      /* in_dev: 1 = the controller was used last (texts, arrow); in_bind_gen: counts changes (kernel.c writes the texts again) */
 void in_pad_save(void) {
     char p[400], b[2000]; u32 n = 0, w; static const char hx[] = "0123456789ABCDEF"; scopy(p, g_root, 300); scopy(p + slen(p), "padbinds.txt", 40);
-    for (u32 a = B_FIRE; a < B_N; a++) { scopy(b + n, in_bind_id[a], 30); n += slen(in_bind_id[a]); b[n++] = ' '; for (int k = 12; k >= 0; k -= 4) b[n++] = hx[in_pad[a] >> k & 15]; b[n++] = '\r'; b[n++] = '\n'; }
+    for (u32 a = B_FIRE; a < B_PN; a++) { scopy(b + n, in_bind_id[a], 30); n += slen(in_bind_id[a]); b[n++] = ' '; for (int k = 12; k >= 0; k -= 4) b[n++] = hx[in_pad[a] >> k & 15]; b[n++] = '\r'; b[n++] = '\n'; }
     HANDLE h = CreateFileA(p, 0x40000000u, 0, 0, 2, 0x80, 0); if (h != (HANDLE)-1) { WriteFile(h, b, n, &w, 0); CloseHandle(h); } in_bind_gen++; lg("controller buttons saved");
 }
 static void pad_load(void) {
     memcpy(in_pad, in_pad_def, sizeof in_pad); char p[400], b[2000]; u32 l = 0; scopy(p, g_root, 300); scopy(p + slen(p), "padbinds.txt", 40); HANDLE h = CreateFileA(p, 0x80000000u, 3, 0, 3, 0, 0); if (h == (HANDLE)-1) return; ReadFile(h, b, 1999, &l, 0); CloseHandle(h); b[l] = 0;
-    for (char *s = b; *s;) { char *w = s; while (*w > ' ') w++; for (u32 a = B_FIRE; a < B_N; a++) if (slen(in_bind_id[a]) == (u32)(w - s) && !memcmp(s, in_bind_id[a], (u32)(w - s))) { u32 v = 0; for (char *q = w + (*w == ' '); (*q >= '0' && *q <= '9') || (*q >= 'A' && *q <= 'F'); q++) v = v * 16 + (u32)(*q <= '9' ? *q - '0' : *q - 'A' + 10); in_pad[a] = (u16)v; }
+    for (char *s = b; *s;) { char *w = s; while (*w > ' ') w++; for (u32 a = B_FIRE; a < B_PN; a++) if (slen(in_bind_id[a]) == (u32)(w - s) && !memcmp(s, in_bind_id[a], (u32)(w - s))) { u32 v = 0; for (char *q = w + (*w == ' '); (*q >= '0' && *q <= '9') || (*q >= 'A' && *q <= 'F'); q++) v = v * 16 + (u32)(*q <= '9' ? *q - '0' : *q - 'A' + 10); in_pad[a] = (u16)v; }
         while (*s && *s != '\n') s++; if (*s) s++; }
+    in_pad[B_UP] = in_pad[B_LLEFT] = in_pad[B_LRIGHT] = 0;      /* older files still name them */
 }
 int in_pad_ps(void);      /* 1 = a PlayStation controller (or the last one was) */
 void in_padname(u32 m, char *o) {      /* the button's name on the page */
@@ -144,7 +145,7 @@ u32 in_pad_now(void) {      /* the buttons held; a short press lasts at least 50
     STEP *s; for (u32 i = 0; (s = script('b', i)); i = (u32)(s - st) + 1) b |= s->x, in_dev = 1; for (u32 i = 0; (s = script('c', i)); i = (u32)(s - st) + 1) b |= s->x, in_dev = 1; return b;
 }
 void in_pad_sticks(PAD_ST *s) { s->x = pd.x[0]; s->y = pd.x[1]; }
-static int pbound(u32 a) { if (!bind_loaded) in_bind_load(); return !in_binds_open && !(in_binds_closed && now_us() - in_binds_closed < 250000) && in_pad[a] && (in_pad_now() & in_pad[a]); }
+static int pbound(u32 a) { if (!bind_loaded) in_bind_load(); if (a != B_DRONEL && a != B_DRONER && in_drone_now() && (in_pad[a] & (in_pad[B_DRONEL] | in_pad[B_DRONER]))) return 0; return !in_binds_open && !(in_binds_closed && now_us() - in_binds_closed < 250000) && in_pad[a] && (in_pad_now() & in_pad[a]); }
 static void dev_set(int d) { if (in_dev != d) { static u32 n; in_dev = d; if (n++ < 60) lg("[device] %s", d ? "controller" : "keyboard and mouse"); } }
 void in_dev_key(void) { dev_set(0); }
 void in_dev_mouse(s32 x, s32 y) {      /* 400 counts within half a second: the mouse is used (a bump of the desk is not) */
@@ -239,12 +240,22 @@ static void look_curve(PAD *d) {
     m = root(m); float w = m > 1 ? 1 : m, k = (0.41f + 0.59f * w) / m; x *= k; y *= k; x = x > 1 ? 1 : x < -1 ? -1 : x; y = y > 1 ? 1 : y < -1 ? -1 : y; d->x[2] = (s16)(x * 32767); d->x[3] = (s16)(y * 32767);
 }
 extern volatile s32 in_weapon;
+/* The swap button (triangle for the game: a tap swaps the two weapon slots, held opens the wheel). Dec 23, the user:
+   - After a choice on the wheel a tap gave the axe. Offline (hooks.c in_swap_own; the second slot always read as empty in tests) a tap asks for the gun held
+     before instead (in_axe_req 4); to know a tap from the wheel, the game gets the button only after 0.2 s then.
+   - Controller: Switch weapon tapped = the swap, held 0.3 s = the axe; the wheel has a button of its own (B_WHEEL). */
+extern volatile int in_swap_own, in_mp; static int wpn_tri(int play, int alt) {
+    static u64 at, pat, tri; static int was, pass, pwas, pdone; u64 now = now_us(); int own = play && in_swap_own && !in_mp, raw = kbound(B_WEAPON, alt) || pbound(B_WHEEL), p = pbound(B_WEAPON);
+    if (raw && !was) at = now, pass = !own; if (raw && now - at > 200000) pass = 1; if (!raw && was && !pass && play) in_axe_req = 4; was = raw;
+    if (!play) { pwas = p; pdone = 1; } else { if (p && !pwas) pat = now, pdone = 0; if (p && !pdone && now - pat > 300000) { pdone = 1; if (in_weapon != 1) in_axe_req = 1; } if (!p && pwas && !pdone) { if (own) in_axe_req = 4; else tri = now + 70000; } pwas = p; }
+    return (raw && pass) || now < tri;
+}
 I(sceCtrlReadBufferPositive) {
     enum { SEL = 1, STA = 8, UP = 0x10, RI = 0x20, DO = 0x40, LE = 0x80, L = 0x100, R = 0x200, TRI = 0x1000, CIR = 0x2000, CRO = 0x4000, SQU = 0x8000 }; pad_start();
     static const struct { u8 k; u16 play, menu; } m[] = { { 0x26, UP, UP }, { 0x27, RI, RI }, { 0x28, DO, DO }, { 0x25, LE, LE }, { 'W', 0, UP }, { 'A', 0, LE }, { 'S', 0, DO }, { 'D', 0, RI }, { 0x0D, CRO, CRO }, { 0x20, CRO, CRO }, { 0x08, CIR, CIR }, { 'C', CIR, CIR }, { 0x11, CIR, 0 }, { 'R', SQU, SQU }, { 'F', SQU, TRI }, { 'Q', TRI, L }, { 'E', 0, R }, { 0x10, DO, 0 }, { 0x1B, STA, STA }, { 0x09, SEL, SEL }, { 1, R, 0 }, { 2, L, 0 }, { 0x0E, TRI, 0 }, { 0x0F, TRI, 0 } };
     static const struct { u16 p, play, menu; } q[] = { { 1, UP, UP }, { 2, DO, DO }, { 4, LE, LE }, { 8, RI, RI }, { 0x10, STA, STA }, { 0x20, SEL, SEL }, { 0x40, DO, 0 }, { 0x100, 0, L }, { 0x200, 0, R }, { 0x1000, CRO, CRO }, { 0x2000, CIR, CIR }, { 0x4000, SQU, SQU }, { 0x8000, TRI, TRI }, { 0x400, L, L }, { 0x800, R, R } };
     { static int said; if (!said) { said = 1; lg("[ctrl] the game reads the pad: port %u, %u samples asked", A(0), A(2)); } } wheel_poll(); u32 p = A(1), b = 0; int play = in_playing(), alt = key(0x12); PAD d = pd; { STEP *s = script('l', 0); if (s) d.x[0] = (s16)(((s32)s->x - 1000) * 32), d.x[1] = (s16)(((s32)s->y - 1000) * 32), in_dev = 1; s = script('r', 0); if (s) d.x[2] = (s16)(((s32)s->x - 1000) * 32), d.x[3] = (s16)(((s32)s->y - 1000) * 32), in_dev = 1; } if (play) look_curve(&d); u32 pb = in_pad_now(); memset(G(p), 0, 32); { static s32 w = -99; static u32 n; if (play && in_weapon != w && n < 400) n++, lg("[weapon] %d in the hands (was %d)", in_weapon, w), w = in_weapon; } { static int on = -1; static u64 t; if (on < 0) on = have("sticklog.txt"); if (on && play && now_us() - t > 250000) t = now_us(), lg("[walk] %f m/s", pl_speed()); } st_u64(p, now_us());
-    static const u16 bb[B_N] = { 0, 0, 0, 0, R, L, 0, CRO, CIR, SQU, SQU, TRI, 0, 0, 0, 0, 0, STA, SEL, UP, LE, RI, DO, 0, 0, 0, 0 };      /* sprint (DO) below: hold or toggle */ int dr = in_drone_now();
+    static const u16 bb[B_N] = { 0, 0, 0, 0, R, L, 0, CRO, CIR, SQU, SQU, 0 /* weapon: wpn_tri */, 0, 0, 0, 0, 0, STA, SEL, UP, LE, RI, DO, 0, 0, 0, 0 };      /* sprint (DO) below: hold or toggle */ int dr = in_drone_now();
     int dtk = det_key(play, alt); if (play) mkey_sync(); if (play) { for (u32 a = 0; a < B_N; a++) if (bb[a] && !(a == B_USE && dtk) && !(dr && (a == B_LLEFT || a == B_LRIGHT) && (bound(B_DRONEL, alt) || bound(B_DRONER, alt))) && bound(a, alt)) b |= bb[a]; }      /* a flying drone takes the steering keys from leaning */ else for (u32 i = 0; i < sizeof m / sizeof *m; i++) if ((m[i].k > 2 || !alt) && mkey(m[i].k)) b |= m[i].menu; for (u32 i = 0; i < sizeof q / sizeof *q; i++) if (!play && pb & q[i].p) b |= q[i].menu;      /* in play the controller goes through its bindings (bound) */
     { int mv = bound(B_FWD, 0) || bound(B_BACK, 0) || bound(B_LEFT, 0) || bound(B_RIGHT, 0) || d.x[0] * d.x[0] + d.x[1] * d.x[1] > 4000 * 4000;
       u64 nw0(void); int sdown = play && kbound(B_SPRINT, alt); static int sprev, test = -1; if (test < 0) test = have("sprintstop.txt");
@@ -261,9 +272,12 @@ I(sceCtrlReadBufferPositive) {
       if (ss_frames > 0) { ss_frames--; if (ss_method == 2) b |= L; else if (ss_method == 3) b |= CIR; }
       if (ss_at && now_us() - ss_at > 300000) { static u32 nl; if (nl++ < 40) lg("[sprintstop] way %d (%s): speed %.2f -> %.2f after 0.3 s", ss_method, ss_method == 1 ? "stick let go" : ss_method == 2 ? "aim tap" : "crouch tap", ss_before, pl_speed()); ss_at = 0; } sprint_rec(play, (b & DO) != 0); sprint_find(play, (b & DO) != 0); }
     { static int was; int ax = play && bound(B_AXESW, alt); if (ax && !was) { in_axe_req = 1; lg("[axe] Switch to axe pressed"); } was = ax; }
-    if (!play && !in_binds_open && bound(B_WEAPON, alt)) b |= TRI;      /* the weapon key also while the game stands still: the wheel stops the look step, and the Gray Tech tutorial waits, paused, for the wheel */
+    if (wpn_tri(play, alt) && !in_binds_open) b |= TRI;      /* the weapon key also while the game stands still: the wheel stops the look step, and the Gray Tech tutorial waits, paused, for the wheel */
     if (in_f2_block && play) b &= ~R;      /* the click that fires a toggled projectile does not fire the gun */
-    if (in_binds_open || (in_binds_closed && now_us() - in_binds_closed < 250000) || (in_back_tap && now_us() - in_back_tap < 800000)) b = 0, memset(&d, 0, sizeof d); if (in_pause_tap && now_us() - in_pause_tap < 150000) b |= STA; if (in_back_tap && now_us() - in_back_tap > 300000 && now_us() - in_back_tap < 450000) b |= CIR;      /* the binding panel: nothing reaches the game, START once to pause it */
+    if (in_binds_open || (in_binds_closed && now_us() - in_binds_closed < 250000) || in_back_tap) b = 0, memset(&d, 0, sizeof d); if (in_pause_tap && now_us() - in_pause_tap < 150000) b |= STA; 
+    /* Leaving the game's own page behind our panel: circle until the menu says it has left ("saveprofile", hooks.c): a press while the page still slides in is lost (Dec 23, the user: B 0.6 s after opening) */
+    { extern volatile u64 in_left_at; static int held; u64 t0 = in_back_tap, now = now_us(); if (t0) { u64 e = now - t0; held = 1; if (in_left_at > t0 || e > 8000000) { if (now - in_left_at > 300000) { lg("[page] %s after %u ms", in_left_at > t0 ? "left" : "NOT left", (u32)((in_left_at > t0 ? in_left_at - t0 : e) / 1000)); in_back_tap = 0; } } else if (e > 300000 && (e - 300000) % 600000 < 150000) b |= CIR; }
+      else if (held) { if (pb & 0x2000 || key(0x08)) b &= ~CIR; else held = 0; } }      /* the binding panel: nothing reaches the game, START once to pause it */
     /* The arrow stays hidden from the first moment of play until START (pause) or the level's HUD goes away: ladders, scenes and the like take
        the mouse from the game without being menus (the user). render.c catch reads in_cursor_off. */
     { extern volatile int in_cursor_off; extern volatile u64 in_main_at;      /* Dec 22: when the main menu was last loaded: quitting lets the game play on for a moment, which hid the arrow for good */ u32 in_hud_now(void); static u32 pb; static u64 st; u32 h = in_hud_now(); u64 now = now_us(); if (((b & STA) && !(pb & STA)) || ((b & SEL) && !(pb & SEL)) || !h || in_binds_open || kbound(B_WEAPON, alt) || (in_main_at && now - in_main_at < 2000000)) in_cursor_off = 0, st = now;      /* the weapon wheel (key held) shows the arrow */ else if (play && now - st > 600000) in_cursor_off = 1; pb = b; }      /* after START the game still reads look for up to 0.2 s: no re-arming for 0.6 s */
@@ -364,7 +378,8 @@ static FINGER cube_finger(void) {
    down, 410 px from the middle; two of the sides have a gap). The choice stays when the stick is let go; the gun comes when the button is let go, as with a finger. */
 static FINGER slot_finger(int play) {
     static const s16 sl[8][2] = { { -140, -385 }, { 140, -385 }, { -358, -205 }, { 358, -205 }, { -358, 205 }, { 358, 205 }, { -140, 385 }, { 140, 385 } }; FINGER r = { 0 }; u64 now = now_us(); static u64 t0, tp; static int cur = -1; if (play) tp = now;
-    int held = pbound(B_WEAPON); static int in; if (!held) in = 0; else if (play) in = 1; if (!held || play || !in || in_binds_open) { cur = -1; t0 = 0; return r; }
+    int held = pbound(B_WHEEL); static int in; if (!held) in = 0; else if (play) in = 1; if (!held || play || !in || in_binds_open) { cur = -1; t0 = 0; return r; }
+    { static u64 g; static u32 pb; u32 b = in_pad_now(); if (b & ~pb & 0x40) g = now, lg("[slot] left stick click: Grey Tech"); pb = b; if (g && now - g < 1000000) { if (now - g < 120000) r = (FINGER){ 1, 960, 544 }; return r; } }      /* the cube in the middle of the wheel */
     PAD d = pd; STEP *s = script('l', 0); if (s) d.x[0] = (s16)(((s32)s->x - 1000) * 32), d.x[1] = (s16)(((s32)s->y - 1000) * 32); s32 x = d.x[0], y = d.x[1]; if (x / 8 * (x / 8) + y / 8 * (y / 8) < 2000 * 2000) x = d.x[2], y = d.x[3]; if (x / 8 * (x / 8) + y / 8 * (y / 8) < 2000 * 2000) return r;
     int b = 0; float best = -1e9f; for (int i = 0; i < 8; i++) { float q = (float)x * sl[i][0] - (float)y * sl[i][1]; if (q > best) best = q, b = i; } if (b != cur) { cur = b; t0 = now; static u32 n; if (n++ < 60) lg("[slot] wheel slot %d", b); }
     if (now - t0 < 50000) return r; r.on = 1; r.x = 960 + sl[b][0]; r.y = 544 + sl[b][1]; return r;

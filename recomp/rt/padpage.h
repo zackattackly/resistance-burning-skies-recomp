@@ -1,8 +1,8 @@
 /* The Button Layout page (part of render.c; Dec 23, the user: "a button layout inside the keybinding page but a page to the right"): the controller's side of the key binding page.
-   Right from the keys (arrow at the edge, RB / R1, or a click on "Controller") comes here, Left / LB / L1 goes back. 22 actions in two columns, one button each (input.c in_pad), and
+   Right from the keys (arrow at the edge, RB / R1, or a click on "Controller") comes here, Left / LB / L1 goes back. 20 actions in two columns, one button each (input.c in_pad), and
    (its sensitivities are on the game's Control Options page, hooks.c sens_pad). The controller works both sides: d-pad or left stick, A = choose, B = back, X = clear, View / Share = defaults. */
-enum { PP_ROWS = 11, PP_ACT = 22, PP_N = 22, PP_T0 = 560, PP_T1 = 710, PP_TW = 140, PP_Y = 74, PP_H = 28, PP_C0 = 45, PP_C1 = 495, PP_B = 215, PP_BW = 210 };
-static const u8 pp_a[PP_ACT] = { B_FIRE, B_ZOOM, B_FIRE2, B_JUMP, B_CROUCH, B_RELOAD, B_USE, B_WEAPON, B_SPRINT, B_AXE, B_GREN, B_HEDGE, B_DET, B_TOUCH, B_UP, B_LLEFT, B_LRIGHT, B_DRONEL, B_DRONER, B_PAUSE, B_TAB, B_AXESW };
+enum { PP_ROWS = 10, PP_ACT = 20, PP_N = 20, PP_T0 = 560, PP_T1 = 710, PP_TW = 140, PP_Y = 74, PP_H = 28, PP_C0 = 45, PP_C1 = 495, PP_B = 215, PP_BW = 210 };
+static const u8 pp_a[PP_ACT] = { B_FIRE, B_ZOOM, B_FIRE2, B_JUMP, B_CROUCH, B_RELOAD, B_USE, B_WEAPON, B_WHEEL, B_SPRINT, B_AXE, B_GREN, B_HEDGE, B_DET, B_TOUCH, B_DRONEL, B_DRONER, B_PAUSE, B_TAB, B_AXESW };
 static int pp_on, pp_wait, pp_sel; static u32 pp_hit;      /* pp_hit: buttons that went down this frame */
 static void pp_keys(int *ev, int open, int waiting) {      /* the controller's buttons as the page's keys */
     static u32 was; static u64 rep; PAD_ST st; in_pad_sticks(&st); u32 b = in_pad_now(), dir = 0; if (!(b & 15)) { if (st.y > 16000) dir = 1; else if (st.y < -16000) dir = 2; else if (st.x < -16000) dir = 4; else if (st.x > 16000) dir = 8; }
@@ -19,7 +19,7 @@ static void pp_input(const int *ev, s32 gx, s32 gy) {
     int hr = -1; for (int c = 0; c < 2; c++) { s32 x = (c ? PP_C1 : PP_C0) + PP_B; if (gx >= x && gx < x + PP_BW && gy >= PP_Y && gy < PP_Y + PP_ROWS * PP_H && (gy - PP_Y) % PP_H < 26) hr = c * PP_ROWS + (gy - PP_Y) / PP_H; }
     if (pp_wait) {
         if (ev[0x1B] || (ev[1] && hr != pp_sel)) { pp_wait = 0; return; } u32 a = pp_a[pp_sel]; if (ev[0x2E]) { in_pad[a] = 0; pp_wait = 0; in_pad_save(); return; }
-        u32 h = pp_hit; if (!h) return; h &= ~h + 1; for (u32 i = 0; i < PP_ACT; i++) { u32 o = pp_a[i]; if (o != a && in_pad[o] == h && in_pad_def[o] != in_pad_def[a]) in_pad[o] = 0; }      /* actions that share a button from the start may share any */
+        u32 h = pp_hit; if (!h) return; h &= ~h + 1; for (u32 i = 0; i < PP_ACT; i++) { u32 o = pp_a[i]; if (o != a && in_pad[o] == h && in_pad_def[o] != in_pad_def[a] && o != B_DRONEL && o != B_DRONER && a != B_DRONEL && a != B_DRONER) in_pad[o] = 0; }      /* actions that share a button from the start may share any */
         in_pad[a] = (u16)h; pp_wait = 0; char n[24]; in_padname(h, n); lg("controller: %s = %s", in_bind_name[a], n); in_pad_save(); return;
     }
     if (hr >= 0) { static s32 lx, ly; if (gx != lx || gy != ly) pp_sel = hr; lx = gx; ly = gy; }
@@ -30,7 +30,7 @@ static void pp_input(const int *ev, s32 gx, s32 gy) {
 }
 static void pp_draw(u32 *pix, s32 pw, s32 ph, float k) {
     enum { CREAM = 0xE8D8AE, DIM = 0xBBA77E, DARK = 0x4A1610 };
-    for (int i = 0; i < PP_ACT; i++) { int c = i >= PP_ROWS, on = i == pp_sel, w = on && pp_wait; float cx = (c ? PP_C1 : PP_C0) * k, y = (PP_Y + i % PP_ROWS * PP_H) * k, x0 = cx + PP_B * k, x1 = x0 + PP_BW * k, em = 17 * k; const char *nm = in_bind_name[pp_a[i]]; float nw = gf_width(GF_TYPE, em, nm); if (nw > 205 * k) em *= 205 * k / nw;
+    for (int i = 0; i < PP_ACT; i++) { int c = i >= PP_ROWS, on = i == pp_sel, w = on && pp_wait; float cx = (c ? PP_C1 : PP_C0) * k, y = (PP_Y + i % PP_ROWS * PP_H) * k, x0 = cx + PP_B * k, x1 = x0 + PP_BW * k, em = 17 * k; const char *nm = pp_a[i] == B_WEAPON ? "Swap gun / hold: axe" : in_bind_name[pp_a[i]]; float nw = gf_width(GF_TYPE, em, nm); if (nw > 205 * k) em *= 205 * k / nw;
         gf_text(pix, pw, ph, GF_TYPE, em, cx, (s32)(y + 13 * k - em * 0.62f), CREAM, nm); rrect(pix, pw, ph, x0, y, x1, y + 25 * k, 5 * k, (on ? 2.2f : 1.4f) * k, CREAM, w ? 1.0f : on ? 0.22f : 0);
         char n[24]; if (w) scopy(n, "Press a button", 20); else in_padname(in_pad[pp_a[i]], n); float ke = 12.5f * k, kw = gf_width(GF_DIN, ke, n); gf_text(pix, pw, ph, GF_DIN, ke, (x0 + x1 - kw) / 2, (s32)(y + 12.5f * k - ke * 0.6f), w ? DARK : on ? 0xFFF4D8 : CREAM, n); }
     char h[200]; if (!in_pad_on()) scopy(h, "No controller is connected.   Click a box and press a button.   Delete clears it.   F5 puts back the defaults.   Esc goes back.", 200);

@@ -48,7 +48,7 @@ static int sens_cmd(CPU *c, const char *k, const char *a) {      /* a slider of 
 HOOK(8102E67E) { static u32 last; if (c->v.f[0] < 0.3f) return; if (last != c->r[2]) { last = c->r[2]; static int n; if (n < 30) n++, lg("[sens] scope picture %x", c->r[2]); } in_scope_at = now_us(); }
 static void sens_look(CPU *c) {
     sens_back(); int m = sens_mode(); { static int was = -1, n; if (m != was && n < 60) n++, lg("[sens] %s", m == 2 ? "scope" : m ? "aiming" : "look"); was = m; } psens_load(); CPU k = *c; guest_call(c, 0x8115E0A1); c->r[1] = 0; guest_call(c, 0x8115E125); u32 pr = c->r[0]; *c = k; if (!gmem_ok(pr, 0x340)) return;
-    u32 w = ld_u32(pr + 0x330); float f; memcpy(&f, &w, 4); float e = in_psens[m] * 0.01f; if (e != f) { sens_at = pr + 0x330; sens_was = w; memcpy(&w, &e, 4); st_u32(sens_at, w); }
+    u32 w = ld_u32(pr + 0x330); float f; memcpy(&f, &w, 4); float v = (float)in_psens[m], e = v <= 50 ? v * 0.01f : 0.5f + (v - 50) * 0.04f;      /* Dec 23, the user: more at the top; 50 = the game's middle as before, 100 = 2.5 (the game's own slider ends at 1) */ if (e != f) { sens_at = pr + 0x330; sens_was = w; memcpy(&w, &e, 4); st_u32(sens_at, w); }
 }
 static void sens_show(CPU *c, u32 mv, const char *path, int all) {      /* all: Look too (the game fills that one itself when the menu is loaded) */
     sens_load(); psens_load(); sens_back(); u32 pl = slen(path); if (pl > 150) return; CPU k = *c;
@@ -65,7 +65,8 @@ static void sens_show(CPU *c, u32 mv, const char *path, int all) {      /* all: 
     }
     *c = k;
 }
-HOOK(810207F2) { if (sens_pad && c->r[1] && c->r[2] && STR(c->r[1])[0] == 's') sens_cmd(c, STR(c->r[1]), STR(c->r[2])); }      /* the options' own commands, every menu: Look */
+volatile u64 in_left_at; static void left_note(const char *k) { static const char w[] = "saveprofile"; u32 i = 0; while (w[i] && k[i] == w[i]) i++; if (!w[i] && !k[i]) in_left_at = now_us(); }
+HOOK(810207F2) { if (c->r[1]) left_note(STR(c->r[1])); if (sens_pad && c->r[1] && c->r[2] && STR(c->r[1])[0] == 's') sens_cmd(c, STR(c->r[1]), STR(c->r[2])); }      /* the options' own commands, every menu: Look */
 HOOK(81020F62) { u32 mv = ld_u32(c->r[0] + 4); if (!mv || slen(STR(c->r[1])) > 150) return; sens_mv = mv; scopy(sens_mp, STR(c->r[1]), 160); sens_show(c, mv, sens_mp, 0); }
 
 /* Mouse look. The look object (r0) holds the view's pitch (+8) and heading (+10) in degrees; the game has just added the stick's speed x time and now
@@ -109,7 +110,7 @@ HOOK(8109F30A) { u32 w = c->r[0]; drag(w, 1, w + 0x17C, w + 0x180); }
    -> 810116CC (the HUD movie's fscommand handler, r0 its object) -> 81011448, which asks the wheel for its slot (810353BE) and hands the weapon to
    810A63B0 (r2 = weapon; 1 = the axe). So on the game thread (the look step below, every frame in play) the same handler is called with "exit"
    and 810A63B0's weapon is made the axe for that call. Log "[axe]". */
-volatile int in_axe_req; static u32 g_hudfs; static int g_axe_force;
+volatile int in_axe_req, in_swap_own; static s32 gun_now = -1, gun_was = -1; static u32 g_hudfs; static int g_axe_force;
 HOOK(810116CC) { g_hudfs = c->r[0]; }
 void kt_ask(CPU *c);      /* kernel.c: the game asks for a text by its key; ours name the keys or the controller's buttons */
 HOOK(8130E534) { kt_ask(c); }
@@ -124,10 +125,14 @@ static int next_gun(CPU *c, int dir) {      /* dir 1 = next, -1 = previous */
     if (at < 0) at = dir > 0 ? -1 : 0; for (int j = 1; j <= 8; j++) { int w = ord[((at + dir * j) % 8 + 8) % 8]; if (w != cur && gcall(c, 0x810A83C0, obj, pl, 0, (u32)w)) { lg("[wheel] %s: weapon %d -> %d", dir > 0 ? "down" : "up", cur, w); return w; } }
     return -1;
 }
+static int last_gun(CPU *c) {      /* in_axe_req 4: the gun held before this one (or before the axe) */
+    u32 obj = ld_u32(0x8185D760), pl = ld_u32(0x81F365E8 + 0x3C + 0x88 * ld_u32(0x81F365E8 + 0x48C) + 8); if (!obj || !pl) return -1; s32 cur = (s32)gcall(c, 0x810A8276, obj, pl, 0, 0), w = cur == 1 ? gun_now : gun_was;
+    if (w >= 0 && w != cur && gcall(c, 0x810A83C0, obj, pl, 0, (u32)w)) { lg("[swap] weapon %d -> %d", cur, w); return w; } return next_gun(c, 1);
+}
 static void axe_now(CPU *c) {
     extern u32 g_frames; static int test = -1; if (test < 0) test = have("axetest.txt"); { extern volatile u32 g_halves; static int done; if (test && !done && g_halves / 2 >= 2300) { done = 1; in_axe_req = have("nexttest.txt") ? 2 : 1; } }      /* test aid: the axe at script frame 2300 */
     if (!in_axe_req) return; int req = in_axe_req; in_axe_req = 0; if (req == 1 && in_mp) { lg("[axe] no axe in online matches: key ignored"); return; }      /* it left the hands empty */ if (!g_hudfs) { lg("[axe] no HUD handler seen yet"); return; }
-    if (req >= 2) { int w = next_gun(c, req == 2 ? 1 : -1); if (w < 0) return; g_force_w = (u32)w; lg("[wheel] HUD handler %x, live HUD %x", g_hudfs, in_hud_now()); } else g_force_w = 1;      /* 1 axe, 2 next gun, 3 previous gun */
+    if (req >= 2) { int w = req == 4 ? last_gun(c) : next_gun(c, req == 2 ? 1 : -1); if (w < 0) return; g_force_w = (u32)w; lg("[wheel] HUD handler %x, live HUD %x", g_hudfs, in_hud_now()); } else g_force_w = 1;      /* 1 axe, 2 next gun, 3 previous gun */
     u32 sel = g_hudfs + 0xA08E4 + 0x668, was = ld_u32(sel); st_u32(sel, 5);      /* the wheel's choice: slot key 5 = weapon 1 (table 8185D0DC: weapon, key) */
     CPU k = *c; c->r[0] = g_hudfs; c->r[1] = 0x81774BD8; c->r[2] = 0; g_axe_force = 1; guest_call(c, 0x81011448); int ok = g_axe_force == 2; g_axe_force = 0; *c = k; st_u32(sel, was);
     if (!ok) lg("[axe] the wheel had no choice, nothing equipped");
@@ -243,7 +248,9 @@ static void watch_sprint(void) {
 }
 static void st_report(void);
 volatile s32 in_weapon = -1;      /* the gun in the hands (0 Auger, 1 Axe, 2 Bullseye, 3 Carbine, 4 Hunter, 5 Mauler, 6 SWARM, 7 Mule, 8 Sixeye), every step */
-static void weapon_note(CPU *c) { u32 obj = ld_u32(0x8185D760), pl = ld_u32(0x81F365E8 + 0x3C + 0x88 * ld_u32(0x81F365E8 + 0x48C) + 8); in_weapon = obj && pl ? (s32)gcall(c, 0x810A8276, obj, pl, 0, 0) : -1; }
+static void weapon_note(CPU *c) { u32 obj = ld_u32(0x8185D760), pl = ld_u32(0x81F365E8 + 0x3C + 0x88 * ld_u32(0x81F365E8 + 0x48C) + 8); in_weapon = obj && pl ? (s32)gcall(c, 0x810A8276, obj, pl, 0, 0) : -1;
+    s32 two = obj && pl ? (s32)gcall(c, 0x810A8276, obj, pl, 1, 0) : -1, w = in_weapon; if (w >= 0 && w != 1 && w != gun_now) gun_was = gun_now, gun_now = w;      /* the game's two weapon slots: a tap of the swap button exchanges them */
+    in_swap_own = w < 0 ? in_swap_own : w == 1 ? gun_now >= 0 && two != gun_now : two == 1 || two < 0; { static s32 l0 = -9, l1 = -9; static u32 n; if ((w != l0 || two != l1) && n++ < 300) lg("[slots] %d and %d, last guns %d, %d%s", w, two, gun_now, gun_was, in_swap_own ? ": a tap takes the last gun" : ""); l0 = w; l1 = two; } }
 HOOK(8114AFD0) { weapon_note(c); st_report(); watch_fall(); fall_log(); air_fix(); settle(); }
 /* The sound duck while a second fire aims: the game turns an FMOD event category down (volume 0.5) and lower (-5 semitones) through
    EventCategory::setVolume (815A35E4, s0 = volume) and ::setPitch (815A3648, s0 = pitch, r1 = units). While the aim's slow-down is on
@@ -472,7 +479,7 @@ static void mpm(int on) { if (in_mpmenu != on) lg("[mpmenu] %s", on ? "shown" : 
 HOOK(81024802) { mpm(0); }
 HOOK(81024A68) { mpm(1); }
 HOOK(81024C7A) { mpm(0); }
-HOOK(811E486E) { const char *k = STR(c->r[1]), *a = c->r[2] ? STR(c->r[2]) : ""; if (sens_cmd(c, k, a)) return; if (k[0] == 'l' && k[1] == 'a' && k[2] == 'l' && k[3] == 'a' && k[4] == '(' && !k[5]) { lg("[menu] chosen %s", a);
+HOOK(811E486E) { const char *k = STR(c->r[1]), *a = c->r[2] ? STR(c->r[2]) : ""; left_note(k); if (sens_cmd(c, k, a)) return; if (k[0] == 'l' && k[1] == 'a' && k[2] == 'l' && k[3] == 'a' && k[4] == '(' && !k[5]) { lg("[menu] chosen %s", a);
     const char *w = "List_Flip"; u32 i = 0; while (w[i] && a[i] == w[i]) i++; { const char *g = "Popup_Controls"; u32 j = 0; while (g[j] && a[j] == g[j]) j++; if (!g[j] && !a[j]) in_gfx_req = 1; } if (!w[i] && !a[i]) in_binds_req = 1; } { const char *g = "List_Controls"; u32 j = 0; while (g[j] && a[j] == g[j]) j++; if (!g[j] && sens_mv) sens_show(c, sens_mv, sens_mp, 1); } }
 HOOK(8108B9CA) { u32 o = ld_u32(c->r[0] + 0x14); if (!o || !gmem_ok(o + 0x334, 4) || !(ld_u32(o + 0x334) & 0x20)) return; u64 n = now_us(); if (n - in_drone_at > 1000000) lg("[drone] in flight (component %x)", c->r[0]); in_drone_at = n; }
 
