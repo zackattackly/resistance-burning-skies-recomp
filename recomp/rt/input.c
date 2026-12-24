@@ -243,11 +243,11 @@ extern volatile s32 in_weapon;
 /* The swap button (triangle for the game: a tap swaps the two weapon slots, held opens the wheel). Dec 23, the user:
    - After a choice on the wheel a tap gave the axe. Offline (hooks.c in_swap_own; the second slot always read as empty in tests) a tap asks for the gun held
      before instead (in_axe_req 4); to know a tap from the wheel, the game gets the button only after 0.2 s then.
-   - Controller: Switch weapon tapped = the swap, held 0.3 s = the axe; the wheel has a button of its own (B_WHEEL). */
+   - Controller: Switch weapon = the swap, at the press; pressed again within 0.35 s = the axe (in_axe_req 5; the user: "a rapid double tap"; not online, where there is no axe); the wheel has a button of its own (B_WHEEL). */
 extern volatile int in_swap_own, in_mp; static int wpn_tri(int play, int alt) {
-    static u64 at, pat, tri; static int was, pass, pwas, pdone; u64 now = now_us(); int own = play && in_swap_own && !in_mp, raw = kbound(B_WEAPON, alt) || pbound(B_WHEEL), p = pbound(B_WEAPON);
+    static u64 at, pat, tri; static int was, pass, pwas; u64 now = now_us(); int own = play && in_swap_own && !in_mp, raw = kbound(B_WEAPON, alt) || pbound(B_WHEEL), p = pbound(B_WEAPON);
     if (raw && !was) at = now, pass = !own; if (raw && now - at > 200000) pass = 1; if (!raw && was && !pass && play) in_axe_req = 4; was = raw;
-    if (!play) { pwas = p; pdone = 1; } else { if (p && !pwas) pat = now, pdone = 0; if (p && !pdone && now - pat > 300000) { pdone = 1; if (in_weapon != 1) in_axe_req = 1; } if (!p && pwas && !pdone) { if (own) in_axe_req = 4; else tri = now + 70000; } pwas = p; }
+    if (!play) pat = 0; else if (p && !pwas) { if (!in_mp && pat && now - pat < 350000) in_axe_req = 5, pat = 0; else { pat = now; if (own) in_axe_req = 4; else tri = now + 70000; } } pwas = p;
     return (raw && pass) || now < tri;
 }
 I(sceCtrlReadBufferPositive) {

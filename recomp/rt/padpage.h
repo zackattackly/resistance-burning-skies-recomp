@@ -30,7 +30,7 @@ static void pp_input(const int *ev, s32 gx, s32 gy) {
 }
 static void pp_draw(u32 *pix, s32 pw, s32 ph, float k) {
     enum { CREAM = 0xE8D8AE, DIM = 0xBBA77E, DARK = 0x4A1610 };
-    for (int i = 0; i < PP_ACT; i++) { int c = i >= PP_ROWS, on = i == pp_sel, w = on && pp_wait; float cx = (c ? PP_C1 : PP_C0) * k, y = (PP_Y + i % PP_ROWS * PP_H) * k, x0 = cx + PP_B * k, x1 = x0 + PP_BW * k, em = 17 * k; const char *nm = pp_a[i] == B_WEAPON ? "Swap gun / hold: axe" : in_bind_name[pp_a[i]]; float nw = gf_width(GF_TYPE, em, nm); if (nw > 205 * k) em *= 205 * k / nw;
+    for (int i = 0; i < PP_ACT; i++) { int c = i >= PP_ROWS, on = i == pp_sel, w = on && pp_wait; float cx = (c ? PP_C1 : PP_C0) * k, y = (PP_Y + i % PP_ROWS * PP_H) * k, x0 = cx + PP_B * k, x1 = x0 + PP_BW * k, em = 17 * k; const char *nm = pp_a[i] == B_WEAPON ? "Swap gun / 2 taps: axe" : in_bind_name[pp_a[i]]; float nw = gf_width(GF_TYPE, em, nm); if (nw > 205 * k) em *= 205 * k / nw;
         gf_text(pix, pw, ph, GF_TYPE, em, cx, (s32)(y + 13 * k - em * 0.62f), CREAM, nm); rrect(pix, pw, ph, x0, y, x1, y + 25 * k, 5 * k, (on ? 2.2f : 1.4f) * k, CREAM, w ? 1.0f : on ? 0.22f : 0);
         char n[24]; if (w) scopy(n, "Press a button", 20); else in_padname(in_pad[pp_a[i]], n); float ke = 12.5f * k, kw = gf_width(GF_DIN, ke, n); gf_text(pix, pw, ph, GF_DIN, ke, (x0 + x1 - kw) / 2, (s32)(y + 12.5f * k - ke * 0.6f), w ? DARK : on ? 0xFFF4D8 : CREAM, n); }
     char h[200]; if (!in_pad_on()) scopy(h, "No controller is connected.   Click a box and press a button.   Delete clears it.   F5 puts back the defaults.   Esc goes back.", 200);
