@@ -236,7 +236,7 @@ Next: play on and fix what turns up.
   the objects the look object points to; logs every float that swings) + "[settlerec]": the height went 0.500, 0.493, 0.505 m in a 3-step cycle with settle's hold ON.
   The hold wrote +6F8 = 0, but that is a copy: the physics body's vertical speed [pl+1F0]+1B8 kept the bob going. Now zeroed too while held (settleold.txt = old).
   Pressing F8 (a long frame) broke the cycle by itself. Ruled out on the way, by measurement: mouse input, the look angles, full screen, step / picture timing.
-- Logs added on the way (5 s each): [mouse], [view], [steps], [present]. Unlimited health: godmode.txt (hooks.c HOOK 8114CDFE, the health setter; +5D0 health).
+- Logs added on the way (5 s each): [mouse], [view], [steps], [present]. The player's health is +5D0, its setter 8114CDFE (the test switch for unlimited health was taken out on Dec 23).
 - Crouch-sprint trick (user's no-collision glitch): the Hold sprint stop's crouch tap ended it; after a crouch then sprint, no crouch taps until the next crouch press.
   nosprintfix.txt (read every second) = the sprint key straight to the game.
 - Level unloading at 60: after the even-clock change (never behind real time, never backwards; oldevenclock.txt = old) not seen again so far.

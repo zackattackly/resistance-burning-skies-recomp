@@ -556,16 +556,6 @@ HOOK(8112FAAE) {
 }
 HOOK(8112D88E) { st_note(11, c); }
 
-/* Unlimited health (Dec 20, user asked): the player's health is set only through f_8114CDFE (r0 = actor, s0 = new value, clamped to 0..max, kept at +5D0;
-   max = f_8114CDB6 = +5D4 x the difficulty's amount at 81F365E8 +490). With godmode.txt (read every second, so it can be made / deleted while playing) a lower
-   value for the player is replaced by the current one: no damage, healing still works. Log "[godmode]". */
-HOOK(8114CDFE) {
-    static int on; static u64 t; if (now_us() - t > 1000000) { t = now_us(); int n = have("godmode.txt"); if (n != on) lg("[godmode] %s", n ? "on: the player takes no damage" : "off"); on = n; }
-    { static int eg; static u64 et; if (now_us() - et > 1000000) { et = now_us(); int n = have("enemygod.txt"); if (n != eg) lg("[godmode] big enemies (class 0x81812d4c, health over 2000) %s", n ? "take no damage" : "back to normal"); eg = n; }
-      u32 a = c->r[0]; if (eg && gmem_ok(a, 0x800) && ld_u32(a) == 0x81812d4cu) { float h = flt(a + 0x5D0); if (h > 2000 && h < 1e6f && c->v.f[0] < h) { c->v.f[0] = h; return; } } }      /* enemygod.txt: testing the large enemy at 60 */
-    if (!on) return; u32 pl = ld_u32(0x81F365E8 + 0x3C + 0x88 * ld_u32(0x81F365E8 + 0x48C) + 8); if (!pl || c->r[0] != pl) return;
-    float cur = flt(pl + 0x5D0); if (c->v.f[0] < cur) { static u32 n; if (n < 10) n++, lg("[godmode] damage blocked: %.2f -> %.2f kept", cur, c->v.f[0]); c->v.f[0] = cur; }
-}
 
 /* (Dec 20) The game's frame timer (f_81307E36, main one at 81FE07A0): +28 last time (us, 64-bit), +10 this frame in ms (float), +0C / +40 the step in WHOLE ms
    (float -> integer, so 16.67 became 16), +38 game ms, +44 step in s. The cut-off part was lost every frame: game time ran 4% slow at 60 (1% at 30).
