@@ -4,19 +4,22 @@ This is Resistance: Burning Skies running as a normal Windows program, with no e
 
 ## What you need
 
-- Windows 10 or 11 (64-bit), a processor from about 2013 or later (AVX2), and a graphics card with OpenGL 4.5
+- Windows 10 or 11 (64-bit), a processor from about 2013 or later (AVX2), and a graphics card with OpenGL 4.6
 - 5 GB of free space, and internet the first time
-- Your own copy of the game: the US version (PCSA00008) with update 1.02, as a VPK file or the folder it was unpacked to. A **Resistance game files** folder works too
+- Your own copy of the game: the US version (PCSA00008) with update 1.02, as a VPK file or the folder it was unpacked to
+- That copy must be **unlocked**, which means without the Vita's copy protection. Files copied straight off a Vita are still locked, even if none are missing. The installer checks this and cannot unlock them
 - The free LLVM compiler. The installer offers to install it if it is missing
 
 ## Install
 
-1. Unpack `ResistanceRecomp.zip`.
-2. Double-click `Install.bat`.
+1. Download `ResistanceRecomp.zip` from the [Releases page](https://github.com/zackattackly/resistance-burning-skies-recomp/releases/latest) and unpack it (right-click, **Extract All**).
+2. Double-click `Install.bat`. If Windows shows a warning, that is because the port is not signed: **More info**, then **Run anyway**.
 3. Press Enter to use the folder it suggests, or type another one.
-4. If it asks for the game, type V to pick a VPK file or F to pick a folder. If your copy does not have the update in it, the installer asks for that next.
-5. Wait while it makes the game. This takes several minutes the first time.
-6. Start **Resistance Burning Skies** from the desktop or the Windows Start menu.
+4. When it asks for the game, type V to pick a VPK file, or F to pick a folder. For a folder, pick the one that has `build.psa` in it. Its name does not matter.
+5. If it asks for update 1.02, pick that the same way. For a folder, pick the one that has `FrontEnd` in it.
+6. If it asks to install the LLVM compiler, type Y.
+7. Wait while it makes the game. This takes several minutes the first time.
+8. Start **Resistance Burning Skies** from the desktop or the Windows Start menu.
 
 Keep the game files private. They are the game itself, so don't upload or share them.
 
@@ -28,7 +31,7 @@ Keep the game files private. They are the game itself, so don't upload or share 
 | Fire / aim | Left / right mouse button |
 | Weapon ability | Middle mouse button or X |
 | Reload | R |
-| Use | F |
+| Use, set off a Burr charge | F |
 | Swap to the previous weapon | 1 or mouse wheel |
 | Weapon wheel (all weapons) | Hold 1 |
 | Axe attack / axe in hand | V / 2 |
@@ -93,14 +96,14 @@ Click it or press U. The game closes, downloads the update, makes the new versio
 
 ## Fix common problems
 
-- **It says the game files are not from the right version:** the port only works with PCSA00008 and update 1.02.
-- **It says the files are still locked:** the installer can't open files that still have the Vita's copy protection. It needs an unlocked copy of your game, as in a VPK.
+- **It says files are missing or from another version:** the port only works with PCSA00008 and update 1.02. `eboot.bin` must be the one from the update.
+- **It says the files are still locked:** the files it names still have the Vita's copy protection. Often `build.psa` is unlocked but the programs (`eboot.bin` and the three `.suprx` files) are not. Renaming, moving or zipping files does not help; you need a fully unlocked copy of your own game.
 - **The game could not be made:** open `elf\make_log.txt` in the install folder. The last lines say which step stopped.
 - **The update did not work:** open `update_log.txt` in the install folder, then try again later.
 - **No music or voices:** the folder `recomp\run\ffmpeg` is missing. Run the installer again.
 - **Something else:** the log of the last session is `recomp\run\resistance.log`.
 
-To reinstall, run `Install.bat` again with the same folder. Your saves stay. They are in `recomp\run\save` and `recomp\run\save_ngplus`.
+To reinstall, run `Install.bat` again with the same folder. It asks for your game again. Your saves stay. They are in `recomp\run\save` and `recomp\run\save_ngplus`.
 
 ## How it is made
 
