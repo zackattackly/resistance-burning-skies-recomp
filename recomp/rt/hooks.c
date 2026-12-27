@@ -755,3 +755,11 @@ static void tap_test(CPU *c) {
     u32 o = gcall(c, 0x81146B88, ld_u32(b + 0x24), 0, 0, 0); for (u32 i = 0; i < 12; i += 4) st_u32(pl + 0x310 + i, ld_u32(o + 0x310 + i)); st_u32(k, 0xCA); gcall(c, 0x8116449E, w, k, 0, 0); gcall(c, 0x8116449E, b, k, 0, 0);
     st_u32(k + 16, 0x8182E500u); st_u32(k + 20, 0xCA); st_u32(k + 24, 0x7A); gcall(c, 0x81165966, k + 16, 0, 0, 0); lg("[taptest] tap sent");
 }
+/* Dec 27 (the friend's 50 Hz screen: walking shook): the physics cuts each game step into slices of 1/60 s (world settings r1 +0x14) and keeps a small rest (world r0 +0x10) for a later step. A step of 20 ms
+   moved the player 75, 100, 75, 100 mm. At 60 in play a step (time at 81FE0908) of 17 to 26 ms, with the rest, is now one slice. 16 ms (60 Hz) and 33 ms (30 pictures) are cut as before. oldslices.txt = off. */
+HOOK(81106E6C) {
+    static int off = -1; if (off < 0) off = have("oldslices.txt"); extern volatile int g_on60; u32 w = c->r[0], s = c->r[1], i = (s - 0x8196BB10u) / 0x120; if (off || i > 1) return;      /* two worlds: +10 = 0 the player's (a short rest under 4 ms waits), 1 = whole slices only */
+    static u32 own[2], mine[2]; u32 now = ld_u32(s + 0x14); if (now != mine[i]) { float f = flt(s + 0x14); if (f < 0.0166f || f > 0.0168f) return; own[i] = mine[i] = now; }
+    float t = flt(0x81FE0908u) + flt(w + 0x10); u32 v = own[i]; if (g_on60 && t > 0.0168f && t < 0.026f) { union { float f; u32 u; } q = { t * 0.9999f }; v = q.u; } mine[i] = v; if (v != now) st_u32(s + 0x14, v);
+    static u32 n, k; static u64 l; if (v != own[i]) n++; if (now_us() - l > 10000000) { l = now_us(); if (n && k < 100) k++, lg("[slices] %u physics steps in one piece (the last of %u us)", n, (u32)(t * 1e6f)); n = 0; }
+}

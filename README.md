@@ -573,3 +573,12 @@ New Game resets them at all).
   (dispatcher [0x818612FC] + 4, record +8 = list of next, listener, flags). cBodyCarryScript 0x810BBB68 needs < 4 m; cWaypointScript 0x810B53FA has no distance test (the game's own code; the switch was 78 m away).
 - Now a waypoint over 8 m away leaves the tap to a nearer waiting script (hooks.c, pt_*). Log: `[tap]`. oldprompts.txt = the game's way. taptest.txt with startat.txt 105 shows both (old: SABR1 then CS020, new: SABR1 only).
 - Level scripts are in levels/X.sob and X_cin.sob: a link is 03 00 00 00 + 16-byte id; the id table's entry is id, name (36), offset of the script; an object's position is 0x24 before its label.
+
+## The friend's shake: a 50 Hz screen (Dec 27) - FOUND
+- His monitor was set to 50 Hz in Windows; at a higher rate it "plays better". Imitated with screenhz.txt 50 (it now swaps only every 30th picture, else this PC's own 60 Hz leaks in): walking moved 75 111 75 100 75 mm.
+- (1) The game's display callback waits for the Vita's 59.94 clock (wait_vbl) while the game thread waits for the screen: steps of 16 16 16 16 33 ms. With V-Sync on a screen of 62 Hz or less (render.c r_paced, asked
+  every second, log "[screen]") that wait only keeps pictures 15 ms apart. Faster screens and V-Sync off: the clock as before. gridwait.txt = off.
+- (2) The physics step 0x81106F44 cuts a step into slices of 1/60 (settings 0x8196BB10 + 0x120 x world: +10 mode, +14 slice, +18 smallest rest). In play at 60 a step of 17-26 ms is now one slice (HOOK 81106E6C; log "[slices]"; oldslices.txt = off).
+  Error against even movement: 28 mm -> 3 mm at 50 Hz; 60 Hz unchanged (3 mm). Jump: 0.885 m at 30, 50 and 60; lands after about 0.52 s (30), 0.55 (50), 0.62 (60).
+- (3) The port never asked Windows for a fine timer: Sleep(1) could take 15.6 ms. main.c now asks for 0.5 ms (log "[timer] Sleep(1) takes"; coarsetimer.txt = off).
+- Tests: clicks.txt counts in 30ths of a second; run one copy at a time when timing matters (a covered window was slowed down). Mission 1 can be walked from about 53 s. NOT tested on a real 50 Hz screen yet.
