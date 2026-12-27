@@ -555,4 +555,4 @@ New Game resets them at all).
   Now at most ~23 mm off (the physics moves in slices of 1/60 s). rawsteps.txt = off. Test aid slowpc.txt N.
 
 ## Orange tint with grenades (Dec 26, after v0.2.6)
-- v0.2.5 let the aim (tint, quieter sound) start only within 1 s of the second fire (in_f2_at); a held grenade uses the same aim, so its tint came back. The frag and hedgehog keys now count too (input.c f2_note). Not tested yet: the user was playing.
+- v0.2.5 let the aim (tint, quieter sound) start only within 1 s of the second fire (in_f2_at); a held grenade uses the same aim, so its tint came back. The frag and hedgehog keys now count too (input.c f2_note). User: "it's gone".
