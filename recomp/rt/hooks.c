@@ -87,7 +87,18 @@ HOOK(8111FD36) {
     char p[400]; static char b[500]; u32 l = 0; scopy(p, g_root, 300); scopy(p + slen(p), "args.txt", 40); HANDLE h = CreateFileA(p, 0x80000000u, 3, 0, 3, 0, 0); if (h == (HANDLE)-1) return; ReadFile(h, b, 499, &l, 0); CloseHandle(h); while (l && b[l - 1] <= ' ') l--; b[l] = 0;
     lg("start switches: '%s' instead of '%s'", b, (char *)G(c->r[0])); memcpy(G(c->r[0]), b, l + 1);
 }
+/* test aid camlog.txt N: at N ms, walking: every place in memory that holds a point near the player's head; then for 90 steps each one's position, so the camera's own movement can be read ("[cam]") */
+static void cam_log(void) {
+    static int at = -1; extern u32 number(const char *); if (at < 0) at = have("camlog.txt") ? (int)number("camlog.txt") : 0; if (!at || now_us() < (u64)at * 1000) return;
+    u32 pl = ld_u32(0x81F365E8 + 0x3C + 0x88 * ld_u32(0x81F365E8 + 0x48C) + 8); if (!pl || !gmem_ok(pl, 0x900)) return; float x = flt(pl + 0x310), y = flt(pl + 0x314), z = flt(pl + 0x318);
+    static u32 ca[400], nc, pass, k; static float sx[400], sy[400];
+    if (pass < 2) { if (pass && now_us() < (u64)at * 1000 + 700000) return;
+        if (!pass) { for (u32 g = 0x81000000u; g < 0xA0000000u; g += 4096) { if (!gmem_ok(g, 4096)) continue; const float *f = (const float *)G(g); for (u32 i = 0; i < 1022; i++) { float dx = f[i] - x; if (!(dx < 0.6f && dx > -0.6f)) continue; float dy = f[i + 1] - y, dz = f[i + 2] - z; if (dy < 0.6f && dy > -0.6f && dz > 0.3f && dz < 2.5f && nc < 400) { ca[nc] = g + 4 * i; sx[nc] = f[i]; sy[nc++] = f[i + 1]; } } } lg("[cam] %u places at %.3f %.3f %.3f", nc, x, y, z); }
+        else { u32 m = 0; for (u32 i = 0; i < nc; i++) { float a = flt(ca[i]) - x, b = flt(ca[i] + 4) - y; if (a < 0.8f && a > -0.8f && b < 0.8f && b > -0.8f && (flt(ca[i]) != sx[i] || flt(ca[i] + 4) != sy[i])) ca[m++] = ca[i]; } nc = m; lg("[cam] %u of them move along", nc); } pass++; return; }
+    if (k++ < 90) for (u32 i = 0; i < nc && i < 60; i++) lg("[camp] %u %08x %.5f %.5f %.5f %.5f %.5f %.5f", k, ca[i], flt(ca[i]), flt(ca[i] + 4), flt(ca[i] + 8), x, y, z);
+}
 HOOK(8118AF3E) {
+    cam_log();
     if (sens_dirty && !in_mpmenu) sens_save();      /* the menu was left with Esc */ sens_back(); u32 o = c->r[0]; float x, y; if (!in_look_at) lg("the player can look around"); int first = now_us() - in_look_at > 200000; in_look_at = now_us(); in_mouse(&x, &y); { static int on = -1; static u32 k; if (on < 0) on = have("sticklog.txt"); if (on && k < 4000) k++, lg("[turn] %llu us heading %f pitch %f", now_us(), flt(o + 16), flt(o + 8)); }
     { static float lp, lh; static u32 n, ch, fl, nl; static float ld; static u64 t0; extern volatile int r_caught; float p = flt(o + 8), hd = flt(o + 16), d = (p - lp) + (hd - lh); n++;      /* (Dec 20) the shake: does the view turn without mouse input? */
       { static u64 lt; static u32 sh[5]; u64 t = now_us(); if (lt) { u64 dd = t - lt; sh[dd < 12000 ? 0 : dd < 15000 ? 1 : dd < 19000 ? 2 : dd < 30000 ? 3 : 4]++; } lt = t; if (n == 1) memset(sh, 0, sizeof sh); if (now_us() - t0 > 4990000 && t0) lg("[steps] game steps: gaps under 12 ms %u, 12-15 %u, 15-19 %u, 19-30 %u, over 30 %u", sh[0], sh[1], sh[2], sh[3], sh[4]); }
@@ -575,7 +586,20 @@ HOOK(8112D88E) { st_note(11, c); }
    (float -> integer, so 16.67 became 16), +38 game ms, +44 step in s. The cut-off part was lost every frame: game time ran 4% slow at 60 (1% at 30).
    Before each call the leftover of the last frame is put back by moving +28 earlier, so the steps go 16, 17, 17 ms. Skipped when paused (+150) or on the
    fixed-step path (+2A0). timercarry_off.txt = off. Log "[timer]". */
+/* (Dec 26, the friend: the picture shakes sideways while moving) The step's length is the gap before it, read on the game thread (gxm.c's even clock reaches only the picture thread): when the PC misses a
+   refresh, the picture stands 33 ms but has moved 72 mm, the next stands 17 ms and moves 149. At 60 in play each step is now the average gap of the last ~16 steps, and what a missed refresh owes is paid back over
+   ~12 steps. Whole ms in, whole ms out: game time adds up as before, and even pictures get the same 16 as before. rawsteps.txt = off. Log "[smooth]". */
+static void smooth_step(u32 t) {
+    static int off = -1; if (off < 0) off = have("rawsteps.txt"); static float avg; static int bank, on; static u32 n, un; extern void *volatile g_step_thread;
+    u64 now = now_us(), last = (u64)ld_u32(t + 0x28) | (u64)ld_u32(t + 0x2C) << 32; if (off || !g_step_thread || ld_u32(t + 0x150) || ld_u32(t + 0x2A0) || now <= last || now - last > 100000 || now - last < 1000) { on = 0; return; }
+    int raw = (int)((now - last) / 1000); if (!on) { on = 1; avg = (float)raw; bank = 0; }
+    avg += ((float)raw - avg) / 16; bank += raw; int d = (int)(avg + ((float)bank - avg) / 12 + 0.5f); if (d < 1) d = 1; if (d > 100) d = 100; bank -= d; n++; if (d != raw) un++; { static int pl = -1; static u32 k; if (pl < 0) pl = have("poslog.txt"); if (pl && now > 58000000 && k++ < 400) lg("[smoothstep] gap %d ms -> step %d ms, average %d.%02d, owed %d", raw, d, (int)avg, (int)(avg * 100) % 100, bank); }
+    if (d != raw) { last = now - (u64)d * 1000 - 200; st_u32(t + 0x28, (u32)last); st_u32(t + 0x2C, (u32)(last >> 32)); }
+    static u64 l; static u32 k; if (now - l > 10000000) { if (l && k < 200 && un) k++, lg("[smooth] %u of the last %u steps evened out (average gap %d ms, %d ms owed)", un, n, (int)(avg + 0.5f), bank); l = now; n = un = 0; }
+}
 HOOK(81307E36) {
+    if (c->r[0] == 0x81FE07A0u) smooth_step(0x81FE07A0u);
+    { static int on = -1; static u32 n, k; if (on < 0) on = have("ticklog.txt"); extern void *volatile g_step_thread; extern volatile u64 g_step_time; u32 q = c->r[0]; if (on && q == 0x81FE07A0u && now_us() > 57000000 && n < 300) { n++; u64 now = now_us(); static u64 l; lg("[tick] thread %s, from %08x: gap %d us, even clock ahead by %d us, last step %u ms", c->host == g_step_thread ? "= picture thread" : g_step_thread ? "another" : "none", c->r[14], (int)(now - l), (int)(s64)(g_step_time - now), ld_u32(q + 0xC)); l = now; } (void)k; }
     static int off = -1; if (off < 0) off = !have("timercarry.txt"); if (off) return; u32 t = c->r[0];      /* OFF by default (Dec 20): the two sessions with it stopped streaming level data after ~60 s (area unloaded) */ if (t != 0x81FE07A0u) return;      /* the main timer (in the program's data, not the heap: gmem_ok refused it) */
     if (ld_u32(t + 0x150) || ld_u32(t + 0x2A0)) return; u32 dt = ld_u32(t + 0xC); float ms = flt(t + 0x10); if (dt < 1 || dt > 200 || ms < dt || ms > dt + 1.0f) return;
     u64 last = (u64)ld_u32(t + 0x28) | (u64)ld_u32(t + 0x2C) << 32; u32 carry = (u32)((ms - (float)dt) * 1000.0f + 0.5f); if (carry >= 1000 || carry > last) return;

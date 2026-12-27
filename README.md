@@ -544,3 +544,12 @@ New Game resets them at all).
 - The friend's shake at 60: NOT reproduced. Tried: a match at 60, an imitated 144 Hz screen (screenhz.txt; the game still makes an even 60 steps), a slow PC (slowpc.txt N = up to N us more per step; 42-50 pictures a second, steps of 16 and
   33 ms, height steady within 2 mm). Needs his resistance.log (the start-up line now names the screen's Hz). settlelog.txt = the steps written every 3.5 s.
 - Test aids: foleylog.txt, nearby.txt (puts the player beside the other one at 97 s).
+
+## The friend's shake (Dec 26): sideways, only while walking forward; NOT found
+- User: his picture shook sideways while he moved forward, unlike the user's own (up and down, standing).
+- Measured at 60, walking forward: body, aim and camera stay on a straight line within a few mm (no back-and-forth), in a mission, as host, as the joined player, and with fast packets 40-120 ms late and uneven
+  (netlag.txt 40, test runs only). Test aids: poslog.txt, camlog.txt N (ms; "[camp]" = every place in memory that follows the player's head).
+- Needs his log: F8 while it shakes writes the last 256 steps, 24 steps of every field that swings, and 8 pictures. Also his GPU, screen Hz, V-Sync, mouse or controller.
+- Found on the way: a PC that misses a refresh stood 33 ms and moved 72 mm, the next picture stood 17 ms and moved 149 (stutter along the walking direction). gxm.c's even clock reaches only the picture thread; the step's
+  length is read by the game's timer 81FE07A0 on the game thread. hooks.c smooth_step (in HOOK 81307E36): average gap, a miss paid back over ~12 steps, total game time kept, even pictures unchanged (16 ms).
+  Now at most ~23 mm off (the physics moves in slices of 1/60 s). rawsteps.txt = off. Test aid slowpc.txt N.

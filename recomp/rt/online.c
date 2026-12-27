@@ -56,7 +56,11 @@ static MEM mb[M8]; static struct { int in; u64 id; u32 me, owner, max, flag, ser
 typedef struct { u32 kind, req, cb, arg, err, a, b, serial; MEM m; } EV; static EV evq[256]; static u32 ev_rd, ev_wr;      /* for the game */
 enum { E_CTX, E_ROOMEV, E_SIG, E_WORLDS, E_CREATE, E_JOIN, E_SEARCH, E_EXT, E_DONE, E_PASS };
 static void ev(EV e) { if (ev_wr - ev_rd < 256) evq[ev_wr++ & 255] = e; }      /* with the lock held */
-typedef struct { u8 src; u16 port, len; u8 d[1500]; } DG; static DG dg[512]; static u32 dg_rd, dg_wr;
+typedef struct { u64 at; u8 src; u16 port, len; u8 d[1500]; } DG; static DG dg[512]; static u32 dg_rd, dg_wr;
+/* test aid, test runs only: netlag.txt N = fast packets come N to 3 N ms late, unevenly, in order */
+static u64 dg_due(void) { static int lag = -1; static u32 q = 1; static u64 l; if (lag < 0) { char b[16] = { 0 }; u32 got = 0; lag = 0; HANDLE h = GetFileAttributesA("timelimit.txt") == ~0u ? (HANDLE)-1 : CreateFileA("netlag.txt", 0x80000000u, 3, 0, 3, 0, 0); if (h != (HANDLE)-1) { ReadFile(h, b, 15, &got, 0); CloseHandle(h); for (char *c = b; *c >= '0' && *c <= '9'; c++) lag = lag * 10 + *c - '0'; } }
+    if (!lag) return 0; q = q * 1103515245u + 12345u; u64 t = now_us() + (u64)lag * 1000 + (q >> 8) % ((u32)lag * 2000); if (t < l) t = l; return l = t; }
+static int dg_ready(void) { return dg_rd != dg_wr && (!dg[dg_rd & 511].at || dg[dg_rd & 511].at <= now_us()); }
 static u8 *ob, *oc; static u32 on_len, last_data = ~0u; enum { OMAX = 1 << 20 }; static HANDLE o_ev;      /* messages to send: length u32 + bytes; last_data: where the last one begins if frames can still be added */
 static HANDLE ws; static volatile u32 ws_serial; static u32 sent_n, got_n, sent_b, got_b, drop_n;
 static int slot_of(u32 id) { return id >= 16 && id < 16 * 9 ? (int)(id >> 4) - 1 : -1; }
@@ -229,12 +233,12 @@ I(sceNetAccept) { RET(fail(35)); }
 static void udplog(const char *w, int s, u32 p, u32 n) { static int on = -1; static u32 k; static u64 t; if (on < 0) { char b[400]; scopy(b, g_root, 300); scopy(b + slen(b), "udplog.txt", 20); on = GetFileAttributesA(b) != ~0u; } if (!on) return; u64 x = now_us(); if (x - t > 1000000) { t = x; k = 0; } if (k++ > 8) return;      /* test aid udplog.txt: 8 fast packets each second */
     char h[97]; u32 i = 0; for (; i < n && i < 48; i++) { u32 c = ld_u8(p + i); h[2 * i] = "0123456789abcdef"[c >> 4]; h[2 * i + 1] = "0123456789abcdef"[c & 15]; } h[2 * i] = 0; lg("[udp] %s %d, %u bytes: %s", w, s, n, h); }
 I(sceNetSendto) { u32 to = A(4), n = A(2); int s = to ? slot_at(ld_u32(to + 4)) : -1; udplog("to", s, A(1), n); if (s >= 0 && n <= 1500) { L(); if (mb[s].id && !d_send((u32)s, ld_u16(to + 8), G(A(1)), n)) put_frame((u32)s, 0, ld_u16(to + 8), G(A(1)), n); U(); } RET(n); }
-I(sceNetRecvfrom) { u32 i = A(0) - SK0, max = A(2), fr = A(4); if (i >= 32) RET(fail(9)); L(); while (dg_rd != dg_wr) { DG *g = dg + (dg_rd++ & 511); if (g->port != sk[i].port) { drop_n++; continue; } u32 n = g->len > max ? max : g->len; memcpy(G(A(1)), g->d, n); udplog("from", g->src, A(1), n); if (fr) { memset(G(fr), 0, 16); st_u8(fr, 16); st_u8(fr + 1, 2); st_u16(fr + 2, PORT); st_u32(fr + 4, addr_of(g->src)); st_u16(fr + 8, sk[i].port); } if (A(5)) st_u32(A(5), 16); U(); RET(n); } U(); RET(fail(35)); }
+I(sceNetRecvfrom) { u32 i = A(0) - SK0, max = A(2), fr = A(4); if (i >= 32) RET(fail(9)); L(); while (dg_ready()) { DG *g = dg + (dg_rd++ & 511); if (g->port != sk[i].port) { drop_n++; continue; } u32 n = g->len > max ? max : g->len; memcpy(G(A(1)), g->d, n); udplog("from", g->src, A(1), n); if (fr) { memset(G(fr), 0, 16); st_u8(fr, 16); st_u8(fr + 1, 2); st_u16(fr + 2, PORT); st_u32(fr + 4, addr_of(g->src)); st_u16(fr + 8, sk[i].port); } if (A(5)) st_u32(A(5), 16); U(); RET(n); } U(); RET(fail(35)); }
 I(sceNetHtons) { u32 a = A(0); RET((a & 255) << 8 | (a >> 8 & 255)); } I(sceNetNtohs) { u32 a = A(0); RET((a & 255) << 8 | (a >> 8 & 255)); } I(sceNetHtonl) { RET(__builtin_bswap32(A(0))); } I(sceNetNtohl) { RET(__builtin_bswap32(A(0))); }
 static struct { u32 fd, ev; u64 data; } ep[8];      /* the game has one wait list with the one socket for fast packets */
 I(sceNetEpollCreate) { RET(0x80); } I(sceNetEpollDestroy) { memset(ep, 0, sizeof ep); RET(0); }
 I(sceNetEpollControl) { u32 op = A(1), fd = A(2), p = A(3); for (u32 i = 0; i < 8; i++) if (ep[i].fd == fd) { if (op == 3) ep[i].fd = 0; else { ep[i].ev = ld_u32(p); ep[i].data = ld_u64(p + 0x18); } RET(0); } if (op == 1) for (u32 i = 0; i < 8; i++) if (!ep[i].fd) { ep[i].fd = fd; ep[i].ev = ld_u32(p); ep[i].data = ld_u64(p + 0x18); break; } RET(0); }
-I(sceNetEpollWait) { u32 p = A(1), max = A(2), n = 0; L(); int have = dg_rd != dg_wr; U(); if (have) for (u32 i = 0; i < 8 && n < max; i++) if (ep[i].fd) { memset(G(p + 0x20 * n), 0, 0x20); st_u32(p + 0x20 * n, 1); st_u64(p + 0x20 * n + 0x18, ep[i].data); n++; } RET(n); }
+I(sceNetEpollWait) { u32 p = A(1), max = A(2), n = 0; L(); int have = dg_ready(); U(); if (have) for (u32 i = 0; i < 8 && n < max; i++) if (ep[i].fd) { memset(G(p + 0x20 * n), 0, 0x20); st_u32(p + 0x20 * n, 1); st_u64(p + 0x20 * n + 0x18, ep[i].data); n++; } RET(n); }
 
 /* ---- sceRudp: the reliable connection between two players. The room connection is reliable and in order already, so this only marks open / closed. */
 static struct { u32 used, started, poll, cut; int s; u32 sent; } ru[16];      /* id = index + 1; s: the other player's place; cut: it was open and the other side is gone */
