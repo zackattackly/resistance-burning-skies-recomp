@@ -88,6 +88,18 @@ To change your name later, pick **Change Gamertag** in the multiplayer menu.
 
 The game tries to connect the players' PCs directly to each other (hole punching), which gives the least delay. This means the other players' PCs can see your internet address. If a direct connection does not work, the match goes through the port's server instead.
 
+## Speedrun timer (LiveSplit)
+The game reports missions and loading to LiveSplit, so splits happen by themselves and loading is taken out of the time.
+1. In LiveSplit, right-click and choose **Edit Layout**.
+2. Click **+**, then **Control**, then **Scriptable Auto Splitter**.
+3. Double-click the new line, click **Browse** and choose `ResistanceBurningSkies.asl` in the game's folder.
+4. Right-click LiveSplit, choose **Compare Against**, then **Game Time**. Loading is only taken out of Game Time.
+5. Make 6 segments: Staten Island, Bayonne, George Washington Bridge, Ellis Island, Protection Camp, Chimeran Base.
+
+The timer starts with New Game and stops when the last mission is finished, before the ending movie. Chapter movies count; only loading is removed.
+In the same window you can turn on splits at checkpoints, or a start with any mission from Load Level for runs of one mission.
+After a finished run, reset LiveSplit yourself before the next one.
+
 ## Update
 
 When a newer version is out, an **UPDATE NOW** button appears at the bottom right of the menus, above the version number. If you have the newest version, it says **You are on the current version** there instead. With no internet it shows only the version number.

@@ -556,3 +556,11 @@ New Game resets them at all).
 
 ## Orange tint with grenades (Dec 26, after v0.2.6)
 - v0.2.5 let the aim (tint, quieter sound) start only within 1 s of the second fire (in_f2_at); a held grenade uses the same aim, so its tint came back. The frag and hedgehog keys now count too (input.c f2_note). User: "it's gone".
+
+## Speedrun timer: auto splitter and load remover (Dec 26, after v0.2.7)
+- `recomp/rt/timer.c` writes a small record at the fixed address 0x2F0000000 ("RBSTIMER", layout 1) every 4 ms; `ResistanceBurningSkies.asl` (LiveSplit) reads it, so it does not depend on the build.
+- Loading = the "LoadScr" thread's state 0x818C0550 = 2 without a movie (0x818C10D8 = 3 / 4): chapter movies count (user), what loads behind them counts as movie. A checkpoint reload has no loading screen.
+- Mission 0x81F36A84 (0-based), checkpoint +4, chosen from Load Level +0x10. Finished = event 8 from 0x8103B69C (hook 8111E79A). 6 campaign missions in the list [0x818612B8]
+  (records' +0xAC = not in the campaign); chapter_07 is the ending movie. New game = that screen comes up from the menus for mission 1, checkpoint 0, not chosen.
+- Tested with the script's own code compiled in a stand-in (LiveSplit itself was not tried): start, 6 splits, loads out. Test aids: timerlog.txt, endmission.txt N (a mission ends N s after loading),
+  jumpmission.txt M, reloadcp.txt.

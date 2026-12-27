@@ -597,7 +597,12 @@ static void smooth_step(u32 t) {
     if (d != raw) { last = now - (u64)d * 1000 - 200; st_u32(t + 0x28, (u32)last); st_u32(t + 0x2C, (u32)(last >> 32)); }
     static u64 l; static u32 k; if (now - l > 10000000) { if (l && k < 200 && un) k++, lg("[smooth] %u of the last %u steps evened out (average gap %d ms, %d ms owed)", un, n, (int)(avg + 0.5f), bank); l = now; n = un = 0; }
 }
-HOOK(81307E36) {
+/* endmission.txt N (test): each mission counts as finished N seconds after its loading screen. */
+static void end_mission(CPU *c) {
+    static int on = -1; static u64 t0; if (on < 0) { extern u32 number(const char *); on = have("endmission.txt") ? (int)number("endmission.txt") : 0; } if (!on) return; u64 now = now_us(); u32 g = ld_u32(0x81878310);
+    if (!g || !ld_u32(g + 0x18) || ld_u32(0x818C0550) == 2 || !t0) { t0 = now; return; } if (now - t0 < on * 1000000ull) return; t0 = now; if (have("reloadcp.txt")) { lg("[endmission] back to the checkpoint"); gcall(c, ld_u32(ld_u32(g) + 0x70), g, 0, 0, 0); return; } { extern u32 number(const char *); u32 m = number("jumpmission.txt"); static int once; if (m && !once) { once = 1; st_u32(0x81F36A84, m); } } lg("[endmission] mission %u finished, answer %u", ld_u32(0x81F36A84), gcall(c, 0x8103B69C, g, 0, 0, 0));
+}
+HOOK(81307E36) { end_mission(c);
     if (c->r[0] == 0x81FE07A0u) smooth_step(0x81FE07A0u);
     { static int on = -1; static u32 n, k; if (on < 0) on = have("ticklog.txt"); extern void *volatile g_step_thread; extern volatile u64 g_step_time; u32 q = c->r[0]; if (on && q == 0x81FE07A0u && now_us() > 57000000 && n < 300) { n++; u64 now = now_us(); static u64 l; lg("[tick] thread %s, from %08x: gap %d us, even clock ahead by %d us, last step %u ms", c->host == g_step_thread ? "= picture thread" : g_step_thread ? "another" : "none", c->r[14], (int)(now - l), (int)(s64)(g_step_time - now), ld_u32(q + 0xC)); l = now; } (void)k; }
     static int off = -1; if (off < 0) off = !have("timercarry.txt"); if (off) return; u32 t = c->r[0];      /* OFF by default (Dec 20): the two sessions with it stopped streaming level data after ~60 s (area unloaded) */ if (t != 0x81FE07A0u) return;      /* the main timer (in the program's data, not the heap: gmem_ok refused it) */
@@ -699,4 +704,9 @@ void steps_frame(CPU *c) {
         float len = flt(k + 0x24), ph = len > 1 ? flt(a + 8) / len : 0, was = ost[i].ph; ost[i].ph = ph; if (len <= 1 || ost[i].sp < 4.0f) continue; if (!((was < 0.5f && ph >= 0.5f) || ph < was - 0.25f)) continue;
         u32 mg = gcall(c, 0x811DF288, 0, 0, 0, 0); if (!mg || !gmem_ok(mg, 4)) continue; u32 sp = c->r[13], e = (sp - 0x40) & ~15u; c->r[13] = e; st_u32(e, 0); st_u32(e + 4, 0xA6); st_u32(e + 8, e + 16); st_u32(e + 16, e + 20); int fast = ost[i].sp > 25.0f; memcpy(G(e + 20), fast ? "Step_Run" : "Step_Walk", fast ? 9 : 10); u32 r = gcall(c, ld_u32(ld_u32(mg) + 0xD4), mg, e, o, 0); c->r[13] = sp;
         { static u32 n; if (n++ < (fol_on() ? 400u : 12u)) { float ex = flt(pl + 0x310) - x, ey = flt(pl + 0x314) - y; lg("[steps] other player %08x: %s at %.1f %.1f %.1f, distance %.1f m, speed %.1f m/s, clip %08x phase %.2f, played %u", o, fast ? "run" : "walk", x, y, z, sqrtf_(ex * ex + ey * ey), sqrtf_(ost[i].sp), q, ph, r); } } }
+}
+/* Mission finished (timer.c): 0x8103B69C sends event 8 only when it accepts the end. The last mission: 0x8107CEA8's rule finds no next record. */
+HOOK(8111E79A) {
+    extern volatile u32 tm_ended; if (c->r[1] != 8 || (c->r[14] & ~1u) != 0x8103B7C0) return; u32 t = ld_u32(0x818612B8), m = ld_u32(0x81F36A84), nx = t && m + 1 < ld_u32(t + 4) ? ld_u32(t + 8 + 4 * (m + 1)) : 0;
+    u32 last = !nx || *(u8 *)G(nx + 0xAC); tm_ended = (tm_ended + 1 & 0xFFFF) | last << 16 | m << 17;
 }

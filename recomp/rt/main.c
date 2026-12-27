@@ -183,7 +183,7 @@ void start(void) {
     for (u32 i = 0; i < *(u32 *)(img + 4); i++, h += 4) { VirtualAlloc(G(h[0]), h[2] + 4096, 0x1000, 4); memcpy(G(h[0]), img + h[3], h[1]); }
     VirtualFree(img, 0, 0x8000);
     f = rd("timelimit.txt"); if (f != (HANDLE)-1) { char t[16] = { 0 }; ReadFile(f, t, 15, &n, 0); u32 s = 0; for (char *q = t; *q >= '0' && *q <= '9'; q++) s = s * 10 + *q - '0'; CreateThread(0, 0, watchdog, (void *)(u64)s, 0, 0); }
-    void boot(CPU * c); THREAD *t = thread_new("main", 0, 160, 0x100000); thread_run(t, 0, 0);
+    { void tm_start(void); tm_start(); } void boot(CPU * c); THREAD *t = thread_new("main", 0, 160, 0x100000); thread_run(t, 0, 0);
     Sleep(0xFFFFFFFF);
 }
 extern const u32 g_starts[]; extern const u32 g_nstarts;
