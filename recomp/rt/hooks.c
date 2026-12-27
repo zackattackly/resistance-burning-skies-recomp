@@ -168,7 +168,9 @@ static void pos_survey(void) {      /* test aid poslog.txt: which words of the p
 static int g_still;      /* steps the player has stood on the same x, y */
 static u32 g_lsteps;      /* look steps so far (one per game step) */
 static int have_exact(void) { static int e = -1; if (e < 0) e = have("settleexact.txt"); return e; }      /* settleexact.txt = still only when x, y do not change at all (before Dec 19) */
-static void settle(void) {
+/* (Dec 27, crash in an online match: the online player's record is another class and +878 is not the height there) a copy of the player's place? Only then is the height written into it. */
+static int st_copy(u32 a, float x, float y) { float dx = flt(a) - x, dy = flt(a + 4) - y; return dx < 0.1f && dx > -0.1f && dy < 0.1f && dy > -0.1f; }
+static void settle(CPU *c) {
     static int on = -1; static u64 ont; if (on < 0 || now_us() - ont > 1000000) { ont = now_us(); int n = have("fps60.txt") && !have("fps60bob.txt"); if (on >= 0 && n != on) lg("[settle] %s (fps60bob.txt, read every second)", n ? "on" : "off"); on = n; } if (!on) return;
     u32 pl = ld_u32(0x81F365E8 + 0x3C + 0x88 * ld_u32(0x81F365E8 + 0x48C) + 8); if (!pl || !gmem_ok(pl, 0x900)) return;
     static float lx, ly, h[8], keep, hb[12]; static u32 nb, bobn; static int bobheld; static u32 n, held, step = ~0u, nl;
@@ -196,7 +198,8 @@ static void settle(void) {
         if (!held) { keep = hi; if (nl < 40) { nl++; lg("[settle] standing: height held at %.4f (it swung %.4f)", hi, hi - lo); } } held = 1;
     }
     if (held && (flt(pl + 0x6F8) > 0.01f || flt(pl + 0x6F8) < -0.25f || flt(pl + 0x318) > keep + 0.02f)) { held = 0; lg("[settle] let go: going up (jump)"); }      /* at rest that speed is never upward */
-    if (held) { put(pl + 0x318, keep); put(pl + 0x328, keep); put(pl + 0x878, keep); put(pl + 0x6F8, 0.0f);
+    if (held) { float px = flt(pl + 0x310), py = flt(pl + 0x314); float was = flt(pl + 0x318), o8 = flt(pl + 0x878), d8 = o8 - was; int c2 = st_copy(pl + 0x320, px, py), c8 = (ld_u32(pl + 0x878) & 0x7F800000) && d8 < 0.05f && d8 > -0.05f;
+        put(pl + 0x318, keep); if (c2) put(pl + 0x328, keep); if (c8) put(pl + 0x878, keep); { static u32 lp; if (lp != pl) { lp = pl; lg("[settle] player %x: +328 %s, +878 %s (%x)", pl, c2 ? "written" : "LEFT ALONE", c8 ? "written" : "LEFT ALONE", ld_u32(pl + 0x878)); } } put(pl + 0x6F8, 0.0f);
         static int oldh = -1; if (oldh < 0) oldh = have("settleold.txt"); u32 bd = ld_u32(pl + 0x1F0); if (!oldh && bd && gmem_ok(bd + 0x1B0, 12)) put(bd + 0x1B8, 0.0f); }      /* (Dec 20) +6F8 is only a copy: the physics body's own vertical speed [pl+1F0]+1B8 kept the 3-step bob going under the hold (camera 1.2 cm). settleold.txt = old */
 }
 /* (Dec 20) the whole world shakes while standing: F8 records 24 steps of the look object (+0..+0x1000) and of the player (+0..+0x1000), then logs every float that went
@@ -279,7 +282,7 @@ static void weapon_note(CPU *c) { u32 obj = ld_u32(0x8185D760), pl = ld_u32(0x81
     s32 two = obj && pl ? (s32)gcall(c, 0x810A8276, obj, pl, 1, 0) : -1, w = in_weapon; { static u64 t; u64 n = now_us(); if (obj && pl && n - t > 1000000) { t = n; u32 m = 0; for (u32 i = 0; i < 9; i++) if (gcall(c, 0x810A83C0, obj, pl, 0, i)) m |= 1u << i; if (m != in_owned) lg("[weapon] owned: %x", m); in_owned = m; } } if (w >= 0 && w != 1 && w != gun_now) gun_was = gun_now, gun_now = w;      /* the game's two weapon slots: a tap of the swap button exchanges them */
     in_swap_own = w < 0 ? in_swap_own : w == 1 ? gun_now >= 0 && two != gun_now : two == 1 || two < 0; { static s32 l0 = -9, l1 = -9; static u32 n; if ((w != l0 || two != l1) && n++ < 300) lg("[slots] %d and %d, last guns %d, %d%s", w, two, gun_now, gun_was, in_swap_own ? ": a tap takes the last gun" : ""); l0 = w; l1 = two; } }
 static void near_put(CPU *c); static void who_log(CPU *c); static void steps_note(CPU *c);
-HOOK(8114AFD0) { weapon_note(c); who_log(c); near_put(c); steps_note(c); st_report(); watch_fall(); fall_log(); halt_step(); air_fix(); settle(); }
+HOOK(8114AFD0) { weapon_note(c); who_log(c); near_put(c); steps_note(c); st_report(); watch_fall(); fall_log(); halt_step(); air_fix(); settle(c); }
 /* The sound duck while a second fire aims: the game turns an FMOD event category down (volume 0.5) and lower (-5 semitones) through
    EventCategory::setVolume (815A35E4, s0 = volume) and ::setPitch (815A3648, s0 = pitch, r1 = units). While the aim's slow-down is on
    (hooks no_slowmo saw it within 0.3 s), a lower volume is kept at 1 and a lower pitch at none. keepduck.txt = the game's sound. */
@@ -762,4 +765,13 @@ HOOK(81106E6C) {
     static u32 own[2], mine[2]; u32 now = ld_u32(s + 0x14); if (now != mine[i]) { float f = flt(s + 0x14); if (f < 0.0166f || f > 0.0168f) return; own[i] = mine[i] = now; }
     float t = flt(0x81FE0908u) + flt(w + 0x10); u32 v = own[i]; if (g_on60 && t > 0.0168f && t < 0.026f) { union { float f; u32 u; } q = { t * 0.9999f }; v = q.u; } mine[i] = v; if (v != now) st_u32(s + 0x14, v);
     static u32 n, k; static u64 l; if (v != own[i]) n++; if (now_us() - l > 10000000) { l = now_us(); if (n && k < 100) k++, lg("[slices] %u physics steps in one piece (the last of %u us)", n, (u32)(t * 1e6f)); n = 0; }
+}
+/* Dec 27 (crash in an online match): 0x810C039E copies an animation's state (r1) into the one it blends from (r0): +10 the bones' data, +14 how many words. That number was 0xC08051D1 = -4.01, a height, so
+   the copy ran 1.9 MB over the game's memory. Who wrote it is NOT known. Now a number that cannot be is logged with its surroundings ("[animguard]") and replaced by the source's (both have the same skeleton). */
+HOOK(810C039E) {
+    u32 d = c->r[0], s = c->r[1], n = ld_u32(d + 0x14), m = ld_u32(s + 0x14); static int log = -1; if (log < 0) log = have("animlog.txt"); static u32 k; if (log && in_mp && k < 400) { k++; lg("[animlog] into %x (data %x, %x words) from %x (data %x, %x words), player %x", d, ld_u32(d + 0x10), n, s, ld_u32(s + 0x10), m, ld_u32(0x81F365E8 + 0x3C + 0x88 * ld_u32(0x81F365E8 + 0x48C) + 8)); }
+    if (n <= 4096 && m <= 4096) return; static u32 bad; if (bad++ < 20) { lg("[animguard] into %x: %x words, from %x: %x words, called from %08x, player %x", d, n, s, m, c->r[14], ld_u32(0x81F365E8 + 0x3C + 0x88 * ld_u32(0x81F365E8 + 0x48C) + 8));
+        for (u32 q = 0; q < 2; q++) for (u32 a = (q ? s : d) - 0x40; a < (q ? s : d) + 0xA0; a += 32) if (gmem_ok(a, 32)) lg("[animguard] %08x: %08x %08x %08x %08x %08x %08x %08x %08x", a, ld_u32(a), ld_u32(a + 4), ld_u32(a + 8), ld_u32(a + 12), ld_u32(a + 16), ld_u32(a + 20), ld_u32(a + 24), ld_u32(a + 28));
+        for (u32 i = 0; i < 16; i++) if (ost[i].o) lg("[animguard] character %x at %.3f %.3f %.3f", ost[i].o, ost[i].x, ost[i].y, ost[i].z); }
+    st_u32(d + 0x14, m <= 4096 ? (n > 4096 ? m : n) : 0);
 }

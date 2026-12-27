@@ -582,3 +582,9 @@ New Game resets them at all).
   Error against even movement: 28 mm -> 3 mm at 50 Hz; 60 Hz unchanged (3 mm). Jump: 0.885 m at 30, 50 and 60; lands after about 0.52 s (30), 0.55 (50), 0.62 (60).
 - (3) The port never asked Windows for a fine timer: Sleep(1) could take 15.6 ms. main.c now asks for 0.5 ms (log "[timer] Sleep(1) takes"; coarsetimer.txt = off).
 - Tests: clicks.txt counts in 30ths of a second; run one copy at a time when timing matters (a covered window was slowed down). Mission 1 can be walked from about 53 s. NOT tested on a real 50 Hz screen yet.
+
+## Crash in an online match (Dec 27, v0.2.10) - cause NOT found, guarded
+- User's log: 0x810C039E (copies an animation's state into the one it blends from; record +10 data, +14 number of words) copied 0x2014744 bytes. The number was most likely 0xC08051D1 = -4.00999 = the own player's height
+  (his record, by the distances seen in a two-copy match), 67 ms after the first "[settle] height held at -4.010" and 32 ms after the first "[steps] other player". Not reproduced in three two-copy matches.
+- Checked and not the cause: settle's writes to +328 / +878 (heights online as well; they are now only written when they hold a height near the player's).
+- HOOK 810C039E: a number over 4096 is logged with the records around it ("[animguard]") and replaced by the source's. animlog.txt = every blend online. If it shows up: read the lines, find who writes a lone height there.
