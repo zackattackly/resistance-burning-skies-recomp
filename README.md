@@ -562,5 +562,5 @@ New Game resets them at all).
 - Loading = the "LoadScr" thread's state 0x818C0550 = 2 without a movie (0x818C10D8 = 3 / 4): chapter movies count (user), what loads behind them counts as movie. A checkpoint reload has no loading screen.
 - Mission 0x81F36A84 (0-based), checkpoint +4, chosen from Load Level +0x10. Finished = event 8 from 0x8103B69C (hook 8111E79A). 6 campaign missions in the list [0x818612B8]
   (records' +0xAC = not in the campaign); chapter_07 is the ending movie. New game = that screen comes up from the menus for mission 1, checkpoint 0, not chosen.
-- Tested with the script's own code compiled in a stand-in (LiveSplit itself was not tried): start, 6 splits, loads out. Test aids: timerlog.txt, endmission.txt N (a mission ends N s after loading),
+- Tested with LiveSplit 1.8.37's own script engine and timer (its DLLs driven by a small test program, not its window): start, 6 splits, loads out. Test aids: timerlog.txt, endmission.txt N (a mission ends N s after loading),
   jumpmission.txt M, reloadcp.txt.
