@@ -567,3 +567,9 @@ New Game resets them at all).
 - The run ends at the last button prompt (user). Prompts belong to cutscenes: 0x811A15CC(manager 0x81F26188, name, actor) starts one; 0x81075460 gets the commands 0x9E open, 0x9F close, 0xA0 branch;
   manager +0x10190 = open, +0x10194 = answered. LV060_CS080 (Gorrell, axe) has exactly one; LV060_CS090 is the closing scene. Without that scene the end of mission 6 counts.
   Test aids: startat.txt MCC (mission M from 0, checkpoint CC), playcut.txt N (plays LV060_CSN).
+
+## Skipped prompts answering from far away (Dec 26)
+- User (speedrun, Bayonne): skipped the switch with a glitch, then the tap on the soldier played the switch's scene. A tap on the world hand is one event (kind 0xCA, id 0x7A / 0xE8) for all listeners
+  (dispatcher [0x818612FC] + 4, record +8 = list of next, listener, flags). cBodyCarryScript 0x810BBB68 needs < 4 m; cWaypointScript 0x810B53FA has no distance test (the game's own code; the switch was 78 m away).
+- Now a waypoint over 8 m away leaves the tap to a nearer waiting script (hooks.c, pt_*). Log: `[tap]`. oldprompts.txt = the game's way. taptest.txt with startat.txt 105 shows both (old: SABR1 then CS020, new: SABR1 only).
+- Level scripts are in levels/X.sob and X_cin.sob: a link is 03 00 00 00 + 16-byte id; the id table's entry is id, name (36), offset of the script; an object's position is 0x24 before its label.

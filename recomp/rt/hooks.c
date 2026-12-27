@@ -597,13 +597,13 @@ static void smooth_step(u32 t) {
     if (d != raw) { last = now - (u64)d * 1000 - 200; st_u32(t + 0x28, (u32)last); st_u32(t + 0x2C, (u32)(last >> 32)); }
     static u64 l; static u32 k; if (now - l > 10000000) { if (l && k < 200 && un) k++, lg("[smooth] %u of the last %u steps evened out (average gap %d ms, %d ms owed)", un, n, (int)(avg + 0.5f), bank); l = now; n = un = 0; }
 }
-static void play_cut(CPU *c);
+static void play_cut(CPU *c); static void tap_test(CPU *c);
 /* endmission.txt N (test): each mission counts as finished N seconds after its loading screen. */
 static void end_mission(CPU *c) {
     static int on = -1; static u64 t0; if (on < 0) { extern u32 number(const char *); on = have("endmission.txt") ? (int)number("endmission.txt") : 0; } if (!on) return; u64 now = now_us(); u32 g = ld_u32(0x81878310);
     if (!g || !ld_u32(g + 0x18) || ld_u32(0x818C0550) == 2 || !t0) { t0 = now; return; } if (now - t0 < on * 1000000ull) return; t0 = now; if (have("reloadcp.txt")) { lg("[endmission] back to the checkpoint"); gcall(c, ld_u32(ld_u32(g) + 0x70), g, 0, 0, 0); return; } { extern u32 number(const char *); u32 m = number("jumpmission.txt"); static int once; if (m && !once) { once = 1; st_u32(0x81F36A84, m); } } lg("[endmission] mission %u finished, answer %u", ld_u32(0x81F36A84), gcall(c, 0x8103B69C, g, 0, 0, 0));
 }
-HOOK(81307E36) { end_mission(c); play_cut(c);
+HOOK(81307E36) { end_mission(c); play_cut(c); tap_test(c);
     if (c->r[0] == 0x81FE07A0u) smooth_step(0x81FE07A0u);
     { static int on = -1; static u32 n, k; if (on < 0) on = have("ticklog.txt"); extern void *volatile g_step_thread; extern volatile u64 g_step_time; u32 q = c->r[0]; if (on && q == 0x81FE07A0u && now_us() > 57000000 && n < 300) { n++; u64 now = now_us(); static u64 l; lg("[tick] thread %s, from %08x: gap %d us, even clock ahead by %d us, last step %u ms", c->host == g_step_thread ? "= picture thread" : g_step_thread ? "another" : "none", c->r[14], (int)(now - l), (int)(s64)(g_step_time - now), ld_u32(q + 0xC)); l = now; } (void)k; }
     static int off = -1; if (off < 0) off = !have("timercarry.txt"); if (off) return; u32 t = c->r[0];      /* OFF by default (Dec 20): the two sessions with it stopped streaming level data after ~60 s (area unloaded) */ if (t != 0x81FE07A0u) return;      /* the main timer (in the program's data, not the heap: gmem_ok refused it) */
@@ -722,4 +722,36 @@ static void play_cut(CPU *c) {
     static int on = -1; static u64 t0; if (on < 0) { extern u32 number(const char *); on = have("playcut.txt") ? (int)number("playcut.txt") : 0; } if (on <= 0) return; u32 g = ld_u32(0x81878310);
     if (!g || !ld_u32(g + 0x18) || ld_u32(0x818C0550) == 2) { t0 = 0; return; } if (!t0) t0 = now_us(); if (now_us() - t0 < 3000000) return; u32 a = gmem(4096, 4096, 0); if (!a) return; char *n = G(a); memcpy(n, "LV060_CS000", 12); n[8] = '0' + on / 100; n[9] = '0' + on / 10 % 10; n[10] = '0' + on % 10; on = 0;
     lg("[playcut] %s", n); gcall(c, 0x81039D60, a, 0, 1, 0);
+}
+/* Dec 26 (user, speedrun, Bayonne: "i skipped an e prompt with a glitch then ran into another then it took me back to the original one"; "i was supposed to pick up the soldier but i went back to the
+   switch"): a tap on the world hand is one event (kind 0xCA, id 0x7A or 0xE8) for every script that waits for one. cBodyCarryScript (0x810BBB68) asks for less than 4 m, cWaypointScript (0x810B53FA) asks for
+   nothing: a switch skipped 78 m back answered the tap on the soldier too. Now a waypoint more than 8 m away leaves the tap to a nearer script that waits (a carry only within its 4 m). Alone it answers as before.
+   oldprompts.txt = the game's way. */
+#define PT_WAY 0x8181B7ECu
+#define PT_CARRY 0x81821D18u
+static float pt_dist(CPU *c, u32 s) {
+    u32 pl = ld_u32(0x81F365E8 + 0x3C + 0x88 * ld_u32(0x81F365E8 + 0x48C) + 8), o = ld_u32(s + 0x24); if (!pl || !o) return 1e9f; o = gcall(c, 0x81146B88, o, 0, 0, 0); if (!o || !gmem_ok(o, 0x320) || !gmem_ok(pl, 0x320)) return 1e9f;
+    float d = 0; for (u32 i = 0; i < 12; i += 4) { float e = flt(o + 0x310 + i) - flt(pl + 0x310 + i); d += e * e; } { __m128 q = _mm_sqrt_ss(_mm_set_ss(d)); return _mm_cvtss_f32(q); }
+}
+static struct { u32 ev; u64 t; u32 s; float d; } pt_carry;      /* a carry that has just answered: it may have left the list already */
+static int pt_tap(u32 e) { if (!e || ld_u32(e + 4) != 0xCA) return 0; u32 id = ld_u32(e + 8); return id == 0x7A || id == 0xE8; }
+HOOK(810BBB68) { u32 e = ld_u32(c->r[1]); if (!pt_tap(e)) return; float d = pt_dist(c, c->r[0]); static u32 n; if (n++ < 60) lg("[tap] carry %x: %d cm away", c->r[0], (int)(d < 1e5f ? d * 100 : -1)); if (d < 4) { pt_carry.ev = e; pt_carry.t = now_us(); pt_carry.s = c->r[0]; pt_carry.d = d; } }
+HOOK(810B53FA) {
+    u32 e = ld_u32(c->r[1]), me = c->r[0], disp = ld_u32(0x818612FC); if (!pt_tap(e) || !disp) return; static int off = -1; if (off < 0) off = have("oldprompts.txt");
+    float d = pt_dist(c, me), best = 1e9f; u32 who = 0; if (pt_carry.ev == e && now_us() - pt_carry.t < 50000) best = pt_carry.d, who = pt_carry.s;
+    static u32 key; if (!key) key = gmem(4096, 4096, 0); if (!key) return; st_u32(key, 0xCA); u32 r = gcall(c, 0x81163CC8, disp + 4, key, 0, 0), k = r ? ld_u32(r + 8) : 0;
+    for (int i = 0; k && i < 5000 /* over 64 on Bayonne */ && gmem_ok(k, 12); i++, k = ld_u32(k)) { u32 s = ld_u32(k + 4); if (!s || s == me || !gmem_ok(s, 0x28)) continue; u32 v = ld_u32(s); if (v != PT_WAY && v != PT_CARRY) continue; float q = pt_dist(c, s); if (v == PT_CARRY && q >= 4) continue; if (q < best) best = q, who = s; }
+    int no = !off && who && d > 8 && d < 1e8f && best < d; static u32 n; if (n++ < 60) lg("[tap] waypoint %x: %d cm away, nearest other %x: %d cm%s", me, (int)(d < 1e5f ? d * 100 : -1), who, (int)(best < 1e5f ? best * 100 : -1), no ? ": left to it" : "");
+    if (no) { st_u32(key + 16, key + 32); st_u32(key + 32, 0); st_u32(key + 36, 0); c->r[1] = key + 16; }
+}
+/* taptest.txt (test, Bayonne): 5 s into the level the switch and the first soldier both wait, the player stands at the soldier, one tap is sent. */
+static u32 pt_find(CPU *c, u32 vt, float x, float y) {
+    for (u32 b = 0x82100000u; b < 0xA0000000u; b += 4096) { if (!gmem_ok(b, 4096)) continue; for (u32 a = b; a < b + 4096; a += 4) if (ld_u32(a) == vt && gmem_ok(a, 0x40)) { u32 h = ld_u32(a + 0x24), o = h ? gcall(c, 0x81146B88, h, 0, 0, 0) : 0; { int ok = o && gmem_ok(o, 0x320); lg("[taptest] script %x at %x: handle %x object %x at %d %d %d", vt, a, h, o, ok ? (int)flt(o + 0x310) : 0, ok ? (int)flt(o + 0x314) : 0, ok ? (int)flt(o + 0x318) : 0); if (!ok) continue; }
+        float dx = flt(o + 0x310) - x, dy = flt(o + 0x314) - y; if (dx * dx + dy * dy < 4) return a; } } return 0;
+}
+static void tap_test(CPU *c) {
+    static int on = -1; static u64 t0; if (on < 0) on = have("taptest.txt"); if (!on) return; u32 g = ld_u32(0x81878310); if (!g || !ld_u32(g + 0x18) || ld_u32(0x818C0550) == 2) { t0 = 0; return; } if (!t0) t0 = now_us(); if (now_us() - t0 < 5000000) return; on = 0;
+    u32 w = pt_find(c, PT_WAY, 68.5f, 245.5f), b = pt_find(c, PT_CARRY, -8.5f, 261.5f), pl = ld_u32(0x81F365E8 + 0x3C + 0x88 * ld_u32(0x81F365E8 + 0x48C) + 8), k = gmem(4096, 4096, 0); lg("[taptest] switch %x, soldier %x, player %x", w, b, pl); if (!w || !b || !pl || !k) return;
+    u32 o = gcall(c, 0x81146B88, ld_u32(b + 0x24), 0, 0, 0); for (u32 i = 0; i < 12; i += 4) st_u32(pl + 0x310 + i, ld_u32(o + 0x310 + i)); st_u32(k, 0xCA); gcall(c, 0x8116449E, w, k, 0, 0); gcall(c, 0x8116449E, b, k, 0, 0);
+    st_u32(k + 16, 0x8182E500u); st_u32(k + 20, 0xCA); st_u32(k + 24, 0x7A); gcall(c, 0x81165966, k + 16, 0, 0, 0); lg("[taptest] tap sent");
 }
