@@ -553,3 +553,6 @@ New Game resets them at all).
 - Found on the way: a PC that misses a refresh stood 33 ms and moved 72 mm, the next picture stood 17 ms and moved 149 (stutter along the walking direction). gxm.c's even clock reaches only the picture thread; the step's
   length is read by the game's timer 81FE07A0 on the game thread. hooks.c smooth_step (in HOOK 81307E36): average gap, a miss paid back over ~12 steps, total game time kept, even pictures unchanged (16 ms).
   Now at most ~23 mm off (the physics moves in slices of 1/60 s). rawsteps.txt = off. Test aid slowpc.txt N.
+
+## Orange tint with grenades (Dec 26, after v0.2.6)
+- v0.2.5 let the aim (tint, quieter sound) start only within 1 s of the second fire (in_f2_at); a held grenade uses the same aim, so its tint came back. The frag and hedgehog keys now count too (input.c f2_note). Not tested yet: the user was playing.

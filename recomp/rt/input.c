@@ -200,6 +200,7 @@ static int fire2_mode(int down, int play) {
     if (held) { held = 0; if (in_aim_now()) { latched = 1; in_f2_block = 1; lg("[fire2] aim held by toggle; left click fires"); return 1; } }
     return 0;
 }
+/* (Dec 26) held grenades too: the same slow-down, tint and quieter sound as a second fire */
 static int f2_note(int on, int play) { if (on && play) in_f2_at = now_us(); return on; }
 /* Finding the sprint state each session (it is not in the player object; in one session it sat at player -94): at a sprint press the 256 KB around the
    player are kept; 0.3 s later every word that went 4 -> 3 with the word 8 bytes before it changed too is a candidate ("[sprintfind]"). With watchsprint.txt
@@ -425,7 +426,7 @@ I(sceTouchRead) {
     { static int was, n; int k = play && bound(B_AXE, alt); if (k && !was && n < 20) { s32 mx = 0, my = 0; int pl = w_place(W_AXE, &mx, &my); n++; lg("[melee] key: button shown %d, place known %d at %d,%d (%s HUD %x)", w_shown(W_AXE), pl, mx, my, in_mp ? "online" : "campaign's", in_hud); mel_log(); } was = k; }
     FINGER t2 = { 0 }, t[8] = { { s || (r_mouse[2] && (!play || alt) && !in_binds_open), s ? (s32)s->x : r_mouse[0], s ? (s32)s->y : r_mouse[1] }, { play && (bound(B_AXE, alt) || wheel_axe()), 1800, 714 }, fire2_finger(det_finger(play, f2_note(fire2_mode(det_press(play, play && bound(B_FIRE2, alt)), play), play)), &t2) }; t[7] = t2;      /* mouse, axe, second fire */
     if (t[1].on) w_place(W_AXE, &t[1].x, &t[1].y);
-    t[3] = throw_finger(0, play && bound(B_GREN, alt), W_FRAG, 1800, 478); t[4] = throw_finger(1, play && bound(B_HEDGE, alt), W_HEDGE, 1800, 242);
+    t[3] = throw_finger(0, f2_note(play && bound(B_GREN, alt), play), W_FRAG, 1800, 478); t[4] = throw_finger(1, f2_note(play && bound(B_HEDGE, alt), play), W_HEDGE, 1800, 242);
     { extern volatile u64 r_frag_t0, r_ring_drawn; static int gone; u64 now = now_us();      /* a held frag (render.c frag_draw); the log measures the fuse: hold time, and when the game stopped drawing its ring while still held */
       { extern volatile u64 r_hedge_t0; if (t[4].on && !r_hedge_t0) r_hedge_t0 = now; else if (!t[4].on && r_hedge_t0) { lg("[hedge] held %u ms", (u32)((now - r_hedge_t0) / 1000)); r_hedge_t0 = 0; } }      /* a held hedgehog: its spiked circle (render.c) */
       if (t[3].on && !r_frag_t0) { r_frag_t0 = now; gone = 0; } else if (!t[3].on && r_frag_t0) { lg("[frag] held %u ms", (u32)((now - r_frag_t0) / 1000)); r_frag_t0 = 0; }
