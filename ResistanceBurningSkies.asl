@@ -13,7 +13,7 @@ startup
     settings.Add("m3", true, "Mission 3, George Washington Bridge", "missions");
     settings.Add("m4", true, "Mission 4, Ellis Island", "missions");
     settings.Add("m5", true, "Mission 5, Protection Camp", "missions");
-    settings.Add("m6", true, "Mission 6, Chimeran Base (the end, before the last movie)", "missions");
+    settings.Add("m6", true, "Mission 6, Chimeran Base (the end: the last button prompt, the axe in the neck)", "missions");
     settings.Add("checkpoints", false, "Split at every checkpoint");
     settings.Add("resetnew", true, "Reset when a new game begins");
 

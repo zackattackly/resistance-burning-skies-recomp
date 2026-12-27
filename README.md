@@ -564,3 +564,6 @@ New Game resets them at all).
   (records' +0xAC = not in the campaign); chapter_07 is the ending movie. New game = that screen comes up from the menus for mission 1, checkpoint 0, not chosen.
 - Tested with LiveSplit 1.8.37's own script engine and timer (its DLLs driven by a small test program, not its window): start, 6 splits, loads out. Test aids: timerlog.txt, endmission.txt N (a mission ends N s after loading),
   jumpmission.txt M, reloadcp.txt.
+- The run ends at the last button prompt (user). Prompts belong to cutscenes: 0x811A15CC(manager 0x81F26188, name, actor) starts one; 0x81075460 gets the commands 0x9E open, 0x9F close, 0xA0 branch;
+  manager +0x10190 = open, +0x10194 = answered. LV060_CS080 (Gorrell, axe) has exactly one; LV060_CS090 is the closing scene. Without that scene the end of mission 6 counts.
+  Test aids: startat.txt MCC (mission M from 0, checkpoint CC), playcut.txt N (plays LV060_CSN).

@@ -96,7 +96,7 @@ The game reports missions and loading to LiveSplit, so splits happen by themselv
 4. Right-click LiveSplit, choose **Compare Against**, then **Game Time**. Loading is only taken out of Game Time.
 5. Make 6 segments: Staten Island, Bayonne, George Washington Bridge, Ellis Island, Protection Camp, Chimeran Base.
 
-The timer starts with New Game and stops when the last mission is finished, before the ending movie. Chapter movies count; only loading is removed.
+The timer starts with New Game. It stops at the last button prompt (E, or Square on a controller), when the axe goes into the neck, just before the last cutscene. Chapter movies count; only loading is removed.
 In the same window you can turn on splits at checkpoints, or a start with any mission from Load Level for runs of one mission.
 After a finished run, reset LiveSplit yourself before the next one.
 

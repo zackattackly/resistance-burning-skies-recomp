@@ -14,14 +14,17 @@ static int tm_state(u32 *v) {
 /* loading: the loading screen's thread (0x818C0550 = 2), but not while a chapter movie plays (0x818C10D8 = 3 or 4; user: "i dont want chapter movies removed").
    A new run: that screen comes up with no level there (from the menus), mission 1, checkpoint 0 and not chosen from Load Level.
    A mission is done: event 8 sent by 0x8103B69C. The number of the mission moves on in the same step, except after the last one. */
-volatile u32 tm_ended; static u32 tm_seen, tm_scr;
+static volatile int tm_is_stab; volatile u32 tm_ended; static u32 tm_seen, tm_scr;
 static void tm_update(void) {
     volatile TIMER *t = TMR; u32 g = ld_u32(0x81878310), scr = ld_u32(0x818C0550) == 2, mv = ld_u32(0x818C10D8), rep = ld_u32(0x81F36A94), lt = ld_u32(0x818612B8); s32 m = (s32)ld_u32(0x81F36A84);
     if (g < 0x81000000u) return; u32 lvl = ld_u32(g + 0x14), n = lt ? ld_u32(lt + 4) : 0; mv = mv == 3 || mv == 4;
     t->movie = mv && scr; t->loading = scr && !mv; t->mission = m >= 0 ? m + 1 : 0; t->checkpoint = (s32)ld_u32(0x81F36A88); t->level = lvl; t->replay = rep; t->play = in_playing();
     if (m >= 0 && (u32)m < n && n < 64) { u32 r = ld_u32(lt + 8 + 4 * m); if (r) for (u32 i = 0; i < 31; i++) t->name[i] = *(char *)G(r + 4 + i); } else t->name[0] = 0;
     if (scr && !tm_scr && !lvl && m >= 0) { if (rep) t->chosen++; else if (!m && !t->checkpoint) t->runs++; lg("[timer] %s, mission %d", rep ? "a mission chosen from Load Level begins" : !m && !t->checkpoint ? "a new game begins" : "the campaign goes on", m + 1); } tm_scr = scr;
-    u32 e = tm_ended; if (e != tm_seen) { tm_seen = e; u32 last = e >> 16 & 1; t->done_nr = (e >> 17) + 1; __atomic_thread_fence(5); t->done++; if (last) t->finished++; lg("[timer] mission finished%s", last ? ", it was the last one" : ""); }
+    /* The run ends at the last prompt (user: "after doing the quick time event by stabbing the big bad in the neck"): cutscene LV060_CS080 has exactly one, manager +0x10194 = 1 once it is answered.
+       The end of that mission then no longer counts; it does if the scene never played. */
+    static u32 stab; if (scr) stab = 0; if (m == 5 && !stab && tm_is_stab && ld_u32(0x81F26188 + 0x10194) == 1) { stab = 1; t->done_nr = 6; __atomic_thread_fence(5); t->done++; t->finished++; lg("[timer] the last prompt is answered: end of the run"); }
+    u32 e = tm_ended; if (e != tm_seen) { tm_seen = e; u32 last = e >> 16 & 1; if (last && stab) { lg("[timer] the last mission is over"); return; } t->done_nr = (e >> 17) + 1; __atomic_thread_fence(5); t->done++; if (last) t->finished++; lg("[timer] mission finished%s", last ? ", it was the last one" : ""); }
     static u32 told; if (tm_log && !told && n && n < 64) { told = 1; for (u32 i = 0; i < n; i++) { u32 r = ld_u32(lt + 8 + 4 * i); if (r) lg("[timer] list %u: %s | %s | %s | hidden %u", i + 1, STR(r + 4), STR(r + 0x24), STR(r + 0x8C), *(u8 *)G(r + 0xAC)); } }
     t->beat++;
 }
@@ -31,3 +34,8 @@ static u32 tm_thread(void *x) {
     return 0;
 }
 void tm_start(void) { tm_log = have("timerlog.txt"); if (VirtualAlloc((void *)TMR, 4096, 0x3000, 4)) { TMR->layout = 1; memcpy((void *)TMR->magic, "RBSTIMER", 8); tm_ok = 1; } else lg("[timer] the place for the run timer is taken"); CreateThread(0, 0, tm_thread, 0, 0, 0); }
+/* timerlog.txt: the events the game sends itself (0x81165966: object with +4 = kind), the script cutscene start and the prompts. */
+void tm_event(u32 e) { if (!tm_log || !gmem_ok(e, 0x40) && e < 0x81000000u) return; u32 k = ld_u32(e + 4); static u32 cnt[256]; if (k > 255 || cnt[k]++ > 25) return; lg("[event] %u: %08x %08x %08x %08x %08x", k, ld_u32(e + 8), ld_u32(e + 12), ld_u32(e + 16), ld_u32(e + 20), ld_u32(e + 24)); }
+static char tm_name[32];
+void tm_cut(u32 name) { if (!gmem_ok(name, 32) && (name < 0x81000000u || name > 0x83000000u)) return; const char *n = STR(name); int i = 0; for (; i < 31 && n[i]; i++) tm_name[i] = n[i]; tm_name[i] = 0; int same = 1; for (i = 0; i < 12; i++) if ((tm_name[i] & ~32) != ("LV060_CS080"[i] & ~32)) same = 0; tm_is_stab = same; lg("[scene] %s", tm_name); }
+void tm_prompt(u32 cmd, u32 arg) { if (tm_log && cmd >= 0x9E && cmd <= 0xA0) lg("[scene] %s: prompt command %x (%u), answered %u, open %u", tm_name, cmd, arg, ld_u32(0x81F26188 + 0x10194), ld_u32(0x81F26188 + 0x10190)); }

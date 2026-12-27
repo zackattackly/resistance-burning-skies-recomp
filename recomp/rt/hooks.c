@@ -597,12 +597,13 @@ static void smooth_step(u32 t) {
     if (d != raw) { last = now - (u64)d * 1000 - 200; st_u32(t + 0x28, (u32)last); st_u32(t + 0x2C, (u32)(last >> 32)); }
     static u64 l; static u32 k; if (now - l > 10000000) { if (l && k < 200 && un) k++, lg("[smooth] %u of the last %u steps evened out (average gap %d ms, %d ms owed)", un, n, (int)(avg + 0.5f), bank); l = now; n = un = 0; }
 }
+static void play_cut(CPU *c);
 /* endmission.txt N (test): each mission counts as finished N seconds after its loading screen. */
 static void end_mission(CPU *c) {
     static int on = -1; static u64 t0; if (on < 0) { extern u32 number(const char *); on = have("endmission.txt") ? (int)number("endmission.txt") : 0; } if (!on) return; u64 now = now_us(); u32 g = ld_u32(0x81878310);
     if (!g || !ld_u32(g + 0x18) || ld_u32(0x818C0550) == 2 || !t0) { t0 = now; return; } if (now - t0 < on * 1000000ull) return; t0 = now; if (have("reloadcp.txt")) { lg("[endmission] back to the checkpoint"); gcall(c, ld_u32(ld_u32(g) + 0x70), g, 0, 0, 0); return; } { extern u32 number(const char *); u32 m = number("jumpmission.txt"); static int once; if (m && !once) { once = 1; st_u32(0x81F36A84, m); } } lg("[endmission] mission %u finished, answer %u", ld_u32(0x81F36A84), gcall(c, 0x8103B69C, g, 0, 0, 0));
 }
-HOOK(81307E36) { end_mission(c);
+HOOK(81307E36) { end_mission(c); play_cut(c);
     if (c->r[0] == 0x81FE07A0u) smooth_step(0x81FE07A0u);
     { static int on = -1; static u32 n, k; if (on < 0) on = have("ticklog.txt"); extern void *volatile g_step_thread; extern volatile u64 g_step_time; u32 q = c->r[0]; if (on && q == 0x81FE07A0u && now_us() > 57000000 && n < 300) { n++; u64 now = now_us(); static u64 l; lg("[tick] thread %s, from %08x: gap %d us, even clock ahead by %d us, last step %u ms", c->host == g_step_thread ? "= picture thread" : g_step_thread ? "another" : "none", c->r[14], (int)(now - l), (int)(s64)(g_step_time - now), ld_u32(q + 0xC)); l = now; } (void)k; }
     static int off = -1; if (off < 0) off = !have("timercarry.txt"); if (off) return; u32 t = c->r[0];      /* OFF by default (Dec 20): the two sessions with it stopped streaming level data after ~60 s (area unloaded) */ if (t != 0x81FE07A0u) return;      /* the main timer (in the program's data, not the heap: gmem_ok refused it) */
@@ -709,4 +710,16 @@ void steps_frame(CPU *c) {
 HOOK(8111E79A) {
     extern volatile u32 tm_ended; if (c->r[1] != 8 || (c->r[14] & ~1u) != 0x8103B7C0) return; u32 t = ld_u32(0x818612B8), m = ld_u32(0x81F36A84), nx = t && m + 1 < ld_u32(t + 4) ? ld_u32(t + 8 + 4 * (m + 1)) : 0;
     u32 last = !nx || *(u8 *)G(nx + 0xAC); tm_ended = (tm_ended + 1 & 0xFFFF) | last << 16 | m << 17;
+}
+HOOK(81165966) { void tm_event(u32); tm_event(c->r[0]); }
+/* startat.txt MCC (test): the next level loaded from the menus is mission M (0 = first) at checkpoint CC. */
+HOOK(8103B974) { extern u32 number(const char *); static int once; if (once || !have("startat.txt")) return; once = 1; u32 v = number("startat.txt"); gcall(c, 0x811A394A, 0x81F365E8, v / 100, 0, 0); st_u32(0x81F36A88, v % 100); lg("[startat] mission %u checkpoint %u", v / 100, v % 100); }
+/* Cutscenes: 0x811A15CC(manager 0x81F26188, name, actor) starts one. Its button prompt is run by 0x81075460 (r2 = who, stack: command 0x9E opens it, 0x9F closes it, 0xA0 branches on the answer). */
+HOOK(811A15CC) { void tm_cut(u32); tm_cut(c->r[1]); }
+HOOK(81075460) { void tm_prompt(u32, u32); tm_prompt(ld_u32(c->r[13]), ld_u32(c->r[13] + 4)); }
+/* playcut.txt N (test): cutscene LV060_CSN, 3 s after a level is there. */
+static void play_cut(CPU *c) {
+    static int on = -1; static u64 t0; if (on < 0) { extern u32 number(const char *); on = have("playcut.txt") ? (int)number("playcut.txt") : 0; } if (on <= 0) return; u32 g = ld_u32(0x81878310);
+    if (!g || !ld_u32(g + 0x18) || ld_u32(0x818C0550) == 2) { t0 = 0; return; } if (!t0) t0 = now_us(); if (now_us() - t0 < 3000000) return; u32 a = gmem(4096, 4096, 0); if (!a) return; char *n = G(a); memcpy(n, "LV060_CS000", 12); n[8] = '0' + on / 100; n[9] = '0' + on / 10 % 10; n[10] = '0' + on % 10; on = 0;
+    lg("[playcut] %s", n); gcall(c, 0x81039D60, a, 0, 1, 0);
 }
