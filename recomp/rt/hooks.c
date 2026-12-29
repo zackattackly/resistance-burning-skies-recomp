@@ -279,7 +279,8 @@ static void st_report(void);
 volatile s32 in_weapon = -1;      /* the gun in the hands (0 Auger, 1 Axe, 2 Bullseye, 3 Carbine, 4 Hunter, 5 Mauler, 6 SWARM, 7 Mule, 8 Sixeye), every step */
 volatile u32 in_owned;      /* bit n: the player has gun n (once a second) */
 static void weapon_note(CPU *c) { u32 obj = ld_u32(0x8185D760), pl = ld_u32(0x81F365E8 + 0x3C + 0x88 * ld_u32(0x81F365E8 + 0x48C) + 8); in_weapon = obj && pl ? (s32)gcall(c, 0x810A8276, obj, pl, 0, 0) : -1;
-    s32 two = obj && pl ? (s32)gcall(c, 0x810A8276, obj, pl, 1, 0) : -1, w = in_weapon; { static u64 t; u64 n = now_us(); if (obj && pl && n - t > 1000000) { t = n; u32 m = 0; for (u32 i = 0; i < 9; i++) if (gcall(c, 0x810A83C0, obj, pl, 0, i)) m |= 1u << i; if (m != in_owned) lg("[weapon] owned: %x", m); in_owned = m; } } if (w >= 0 && w != 1 && w != gun_now) gun_was = gun_now, gun_now = w;      /* the game's two weapon slots: a tap of the swap button exchanges them */
+    s32 two = obj && pl ? (s32)gcall(c, 0x810A8276, obj, pl, 1, 0) : -1, w = in_weapon; { static u64 t; u64 n = now_us(); if (obj && pl && n - t > 1000000) { t = n; u32 m = 0; for (u32 i = 0; i < 9; i++) if (gcall(c, 0x810A83C0, obj, pl, 0, i)) m |= 1u << i; if (m != in_owned) lg("[weapon] owned: %x", m); in_owned = m; } } { static int t = -1; if (t < 0) t = have("mpguns.txt") && have("timelimit.txt"); extern volatile u32 g_halves; if (t && in_mp && obj && pl && g_halves / 2 >= 2660) { { t = 0; for (u32 g = 0; g < 3; g++) gcall(c, 0x810A749A, obj, pl, g, 1); lg("mpguns.txt: more guns asked for"); } } }      /* test aid: more guns online at script frame 2660 (a match takes them away again as play starts) */
+    if (w >= 0 && w != 1 && w != gun_now) gun_was = gun_now, gun_now = w;      /* the game's two weapon slots: a tap of the swap button exchanges them */
     in_swap_own = w < 0 ? in_swap_own : w == 1 ? gun_now >= 0 && two != gun_now : two == 1 || two < 0; { static s32 l0 = -9, l1 = -9; static u32 n; if ((w != l0 || two != l1) && n++ < 300) lg("[slots] %d and %d, last guns %d, %d%s", w, two, gun_now, gun_was, in_swap_own ? ": a tap takes the last gun" : ""); l0 = w; l1 = two; } }
 static void near_put(CPU *c); static void who_log(CPU *c); static void steps_note(CPU *c);
 HOOK(8114AFD0) { weapon_note(c); who_log(c); near_put(c); steps_note(c); st_report(); watch_fall(); fall_log(); halt_step(); air_fix(); settle(c); }
@@ -775,3 +776,9 @@ HOOK(810C039E) {
         for (u32 i = 0; i < 16; i++) if (ost[i].o) lg("[animguard] character %x at %.3f %.3f %.3f", ost[i].o, ost[i].x, ost[i].y, ost[i].z); }
     st_u32(d + 0x14, m <= 4096 ? (n > 4096 ? m : n) : 0);
 }
+/* Dec 29 (user: "the weapon wheel in multiplayer didnt work right for mouse and keyboard like in singleplayer"): 8103529A opens the wheel ("weaponWheelRevealIn"), 81035384 closes it ("weaponWheelRevealOut").
+   Online the match goes on behind the wheel, so in_playing () cannot tell that it is open; input.c asks this. 81011448 = what the wheel's film tells the HUD: "exit", or a slot's key as one is touched. */
+volatile int in_wheel_film;
+HOOK(8103529A) { (void)c; in_wheel_film = 1; static u32 n; if (n++ < 60) lg("[wheel] opens"); }
+HOOK(81035384) { (void)c; static u32 n; if (in_wheel_film && n++ < 60) lg("[wheel] closes"); in_wheel_film = 0; }
+HOOK(81011448) { u32 a = c->r[1], w = c->r[0] + 0xA08E4 + 0x668; static u32 n; if (a && n++ < 80) lg("[wheel] the film says \"%s\", choice %x", STR(a), gmem_ok(w, 4) ? ld_u32(w) : 0); }

@@ -588,3 +588,10 @@ New Game resets them at all).
   (his record, by the distances seen in a two-copy match), 67 ms after the first "[settle] height held at -4.010" and 32 ms after the first "[steps] other player". Not reproduced in three two-copy matches.
 - Checked and not the cause: settle's writes to +328 / +878 (heights online as well; they are now only written when they hold a height near the player's).
 - HOOK 810C039E: a number over 4096 is logged with the records around it ("[animguard]") and replaced by the source's. animlog.txt = every blend online. If it shows up: read the lines, find who writes a lone height there.
+
+## The weapon wheel online (Dec 29; installed on the user's PC, not published)
+- User: "the weapon wheel in multiplayer didnt work right for mouse and keyboard like in singleplayer", "no mouse". Offline the game stands still for the wheel; online it goes on, so `in_playing()` stayed true:
+  the mouse stayed caught (no arrow) and `slot_mouse` never ran. Now 8103529A (the wheel opens) / 81035384 (closes) set `in_wheel_film`; input.c `in_mpwheel` = open online: the mouse is let go, the slot pointed at or
+  scrolled to is touched, no shot / aim / look meanwhile, walking goes on; a controller chooses with the right stick only. oldmpwheel.txt = off. Log "[wheel]".
+- Two-copy test (mpguns.txt = more guns online, test aid): a scroll in the wheel took Bullseye -> gun 4 on both PCs; the pointed slot was taken by the wheel too. The arrow itself (real mouse) can only be checked by the user.
+- The user's match of Dec 27 (over 30 minutes) had no crash and no `[animguard]` line.

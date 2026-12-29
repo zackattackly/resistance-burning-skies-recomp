@@ -257,11 +257,13 @@ extern volatile s32 in_weapon;
      before instead (in_axe_req 4); to know a tap from the wheel, the game gets the button only after 0.2 s then.
    - Pressed twice within 0.35 s on the controller it takes the axe (in_axe_req 5; the user: "a rapid double tap"; not online, where there is no axe).
    in_wheel_at: the button is held for the wheel and the game stands still for it (render.c wheel_hint). */
-extern volatile int in_swap_own, in_mp; volatile u64 in_wheel_at; static int wpn_tri(int play, int alt) {
+extern volatile int in_swap_own, in_mp; volatile u64 in_wheel_at; volatile int in_mpwheel;      /* the wheel is open in an online match, which goes on behind it */ static int wpn_tri(int play, int alt) {
     static u64 at, pat; static int was, pass, pwas, dbl, inplay; u64 now = now_us(); int own = play && in_swap_own && !in_mp, p = pbound(B_WEAPON), raw = kbound(B_WEAPON, alt) || p;
     if (p && !pwas) { if (play && !in_mp && pat && now - pat < 350000) in_axe_req = 5, pat = 0, dbl = 1; else pat = play ? now : 0; } pwas = p;
     if (raw && !was) at = now, pass = !own, inplay = play; if (!dbl) { if (raw && now - at > 200000) pass = 1; if (!raw && was && !pass && play) in_axe_req = 4; } was = raw; if (!raw) dbl = 0;
-    if (raw && pass && !dbl && !play && inplay && !in_binds_open) in_wheel_at = now; return raw && pass && !dbl;
+    if (raw && pass && !dbl && !play && inplay && !in_binds_open) in_wheel_at = now;
+    { extern volatile int in_wheel_film; static int off = -1, was_; if (off < 0) off = have("oldmpwheel.txt"); in_mpwheel = !off && in_mp && play && raw && pass && !dbl && in_wheel_film && !in_binds_open; if (in_mpwheel) in_wheel_at = now; if (in_mpwheel != was_) { static u32 n; was_ = in_mpwheel; if (n++ < 60) lg("[wheel] online: %s", was_ ? "open, the mouse is its" : "closed"); } if (!raw) in_wheel_film = 0; }
+    return raw && pass && !dbl;
 }
 I(sceCtrlReadBufferPositive) {
     enum { SEL = 1, STA = 8, UP = 0x10, RI = 0x20, DO = 0x40, LE = 0x80, L = 0x100, R = 0x200, TRI = 0x1000, CIR = 0x2000, CRO = 0x4000, SQU = 0x8000 }; pad_start();
@@ -296,6 +298,7 @@ I(sceCtrlReadBufferPositive) {
       if (ss_at && now_us() - ss_at > 300000) { static u32 nl; if (nl++ < 40) lg("[sprintstop] way %d (%s): speed %.2f -> %.2f after 0.3 s", ss_method, ss_method == 1 ? "stick let go" : ss_method == 2 ? "aim tap" : "crouch tap", ss_before, pl_speed()); ss_at = 0; } sprint_rec(play, (b & DO) != 0); sprint_find(play, (b & DO) != 0); }
     { static int was; int ax = play && bound(B_AXESW, alt); if (ax && !was) { in_axe_req = 1; lg("[axe] Switch to axe pressed"); } was = ax; }
     if (wpn_tri(play, alt) && !in_binds_open) b |= TRI;      /* the weapon key also while the game stands still: the wheel stops the look step, and the Gray Tech tutorial waits, paused, for the wheel */
+    if (in_mpwheel) b &= ~(R | L), d.x[2] = d.x[3] = 0;      /* choosing online: no shot, no aiming, the right stick is the wheel's; walking goes on */
     if (in_f2_block && play) b &= ~R;      /* the click that fires a toggled projectile does not fire the gun */
     if (in_binds_open || (in_binds_closed && now_us() - in_binds_closed < 250000) || in_back_tap) b = 0, memset(&d, 0, sizeof d); if (in_pause_tap && now_us() - in_pause_tap < 150000) b |= STA; 
     /* Leaving the game's own page behind our panel: circle until the menu says it has left ("saveprofile", hooks.c): a press while the page still slides in is lost (Dec 23, the user: B 0.6 s after opening) */
@@ -404,7 +407,7 @@ static FINGER slot_mouse(int play) {
     static const s16 sl[8][2] = { { -140, -385 }, { 140, -385 }, { -358, -205 }, { 358, -205 }, { -358, 205 }, { 358, 205 }, { -140, 385 }, { 140, 385 } }; static const u8 ring[8] = { 0, 1, 3, 5, 7, 6, 4, 2 }, of[9] = { 7, 7, 0, 2, 6, 1, 3, 5, 4 }, gun[8] = { 2, 5, 3, 6, 8, 7, 4, 0 };      /* the slots clockwise; each gun's slot, each slot's gun (scrolling passes over guns the player does not have) */
     FINGER r = { 0 }; static int in, cur = -1; static s32 ox, oy; static u64 t0; u64 now = now_us(); extern volatile u64 r_cube_at; extern volatile s32 in_weapon;
     STEP *s = script('p', 0); s32 mx = s ? (s32)s->x : r_mouse[0], my = s ? (s32)s->y : r_mouse[1]; int open = in_wheel_at && now - in_wheel_at < 100000;
-    if (!open || play || in_dev || !kbound(B_WEAPON, 0) /* the finger goes with the key, or the choice is lost */ || in_binds_open || r_mouse[2] || (r_cube_at && now - r_cube_at < 300000)) { if (!open) in = 0, wh_step = 0; cur = -1; return r; }
+    if (!open || play || in_dev || !kbound(B_WEAPON, 0) /* the finger goes with the key, or the choice is lost */ || in_binds_open || (r_mouse[2] && !in_mpwheel) || (r_cube_at && now - r_cube_at < 300000)) { if (!open) in = 0, wh_step = 0; cur = -1; return r; }
     if (!in) in = 1, ox = mx, oy = my, wh_step = 0; int b = cur; s32 dx = mx - ox, dy = my - oy;
     if (wh_step) { int q = 0; if (b < 0) b = of[in_weapon >= 0 && in_weapon < 9 ? in_weapon : 0]; while (ring[q] != b) q++; int d = wh_step > 0 ? 1 : -1, k = wh_step * d; extern volatile u32 in_owned; for (; k > 0; k--) for (int j = 0; j < 8; j++) { q = (q + d) & 7; if (in_owned >> gun[ring[q]] & 1) break; } b = ring[q]; wh_step = 0; ox = mx; oy = my; }
     else if (dx * dx + dy * dy > 12 * 12) { s32 x = mx - 960, y = my - 544; ox = oy = -9999;      /* until it moves, the place is the last menu's, or a scroll chose */
@@ -416,7 +419,7 @@ static FINGER slot_finger(int play) {
     static const s16 sl[8][2] = { { -140, -385 }, { 140, -385 }, { -358, -205 }, { 358, -205 }, { -358, 205 }, { 358, 205 }, { -140, 385 }, { 140, 385 } }; FINGER r = { 0 }; u64 now = now_us(); static u64 t0, tp; static int cur = -1; if (play) tp = now;
     int held = pbound(B_WEAPON); static int in; if (!held) in = 0; else if (play) in = 1; if (!held || play || !in || in_binds_open) { cur = -1; t0 = 0; return r; }
     { static u64 g; static u32 pb; u32 b = in_pad_now(); if (b & ~pb & 0x40) g = now, lg("[slot] left stick click: Grey Tech"); pb = b; if (g && now - g < 1000000) { if (now - g < 120000) r = (FINGER){ 1, 960, 544 }; return r; } }      /* the cube in the middle of the wheel */
-    PAD d = pd; STEP *s = script('l', 0); if (s) d.x[0] = (s16)(((s32)s->x - 1000) * 32), d.x[1] = (s16)(((s32)s->y - 1000) * 32); s32 x = d.x[0], y = d.x[1]; if (x / 8 * (x / 8) + y / 8 * (y / 8) < 2000 * 2000) x = d.x[2], y = d.x[3]; if (x / 8 * (x / 8) + y / 8 * (y / 8) < 2000 * 2000) return r;
+    PAD d = pd; STEP *s = script('l', 0); if (s) d.x[0] = (s16)(((s32)s->x - 1000) * 32), d.x[1] = (s16)(((s32)s->y - 1000) * 32); s32 x = d.x[0], y = d.x[1]; if (in_mpwheel || x / 8 * (x / 8) + y / 8 * (y / 8) < 2000 * 2000) x = d.x[2], y = d.x[3]; if (x / 8 * (x / 8) + y / 8 * (y / 8) < 2000 * 2000) return r;
     int b = 0; float best = -1e9f; for (int i = 0; i < 8; i++) { float q = (float)x * sl[i][0] - (float)y * sl[i][1]; if (q > best) best = q, b = i; } if (b != cur) { cur = b; t0 = now; static u32 n; if (n++ < 60) lg("[slot] wheel slot %d", b); }
     if (now - t0 < 50000) return r; r.on = 1; r.x = 960 + sl[b][0]; r.y = 544 + sl[b][1]; return r;
 }
@@ -432,7 +435,7 @@ I(sceTouchRead) {
       if (t[3].on && !r_frag_t0) { r_frag_t0 = now; gone = 0; } else if (!t[3].on && r_frag_t0) { lg("[frag] held %u ms", (u32)((now - r_frag_t0) / 1000)); r_frag_t0 = 0; }
       if (r_frag_t0 && !gone && now - r_frag_t0 > 600000 && now - r_ring_drawn > 300000) { gone = 1; lg("[frag] ring no longer drawn %u ms after the press, grenade still held", (u32)((r_ring_drawn - r_frag_t0) / 1000)); } } t[5] = prompt_finger(bound(B_TOUCH, alt), &t[6]); if (play && now_us() >= det_from && now_us() < det_tap && (now_us() - det_from) / 100000 % 2 == 0) t[5] = (FINGER){ 1, 1460, 980 };
     { extern volatile u64 r_menu_at; if (!play && !r_menu_at && !in_binds_open && !t[0].on && ((in_pad_now() & 0x1010) || key(0x0D) || key(0x20))) t[0] = (FINGER){ 1, 954, 750 }; }      /* the Start screen only takes a touch: A / Menu, Enter or Space touch its button */
-    { FINGER q = slot_finger(play); if (!q.on) q = slot_mouse(play); if (q.on && !t[0].on) t[0] = q; }
+    { FINGER q = slot_finger(play && !in_mpwheel); if (!q.on) q = slot_mouse(play && !in_mpwheel); if (q.on && !t[0].on) t[0] = q; }
     { FINGER q = cube_finger(); if (q.on && !t[0].on) t[0] = q; }
     { FINGER wf = wheel_finger(play); if (!play && wf.on) t[3] = wf; }
     { extern volatile int r_ring_mode; static u64 at; static int last; int m = t[2].on || t[7].on ? 2 : t[3].on || t[4].on ? 1 : 0; u64 now = now_us();      /* the aiming ring: a second fire hides it, a grenade makes it small (render.c ring_fix); kept 0.6 s after letting go, while the ring fades */
